@@ -1,0 +1,36 @@
+{
+  "language": "marathi",
+  "speaker_gender": "female",
+  "gemini_voices": {
+    "female": "Aoede",
+    "male": "Charon"
+  },
+  "edge_voices": {
+    "marathi": {
+      "female": "mr-IN-AarohiNeural",
+      "male": "mr-IN-ManoharNeural"
+    },
+    "hindi": {
+      "female": "hi-IN-SwaraNeural",
+      "male": "hi-IN-MadhurNeural"
+    },
+    "english": {
+      "female": "en-IN-NeerjaNeural",
+      "male": "en-IN-PrabhatNeural"
+    }
+  },
+  "long_target_chars": 11500,
+  "short_target_chars": 850,
+  "scene_interval_seconds": 25,
+  "publish_time_ist_long": "20:00",
+  "publish_time_ist_short": "13:30",
+  "bgm_volume": 0.08,
+  "story_themes": [
+    "आई-वडिलांचा त्याग आणि मुलाची जाणीव",
+    "बहीण-भाऊ नात्यातील गैरसमज आणि प्रेम",
+    "सासू-सून नात्यातील संवेदनशील वळण",
+    "प्रामाणिकपणाची परीक्षा आणि अनपेक्षित बक्षीस",
+    "गरिबीतून स्वाभिमानाने उभे राहण्याची गोष्ट",
+    "अनाथाश्रमातील एका पत्राने बदललेले आयुष्य"
+  ]
+}

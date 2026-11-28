@@ -1,0 +1,93 @@
+import os
+import textwrap
+from pathlib import Path
+import requests
+from PIL import Image, ImageDraw, ImageFont, ImageFilter
+
+
+HF_URL = "https://router.huggingface.co/hf-inference/models/black-forest-labs/FLUX.1-schnell"
+
+
+def _find_font(size: int) -> ImageFont.FreeTypeFont:
+    candidates = [
+        "/usr/share/fonts/truetype/noto/NotoSansDevanagari-Bold.ttf",
+        "/usr/share/fonts/opentype/noto/NotoSansDevanagari-Bold.ttf",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+    ]
+    for c in candidates:
+        if os.path.exists(c):
+            return ImageFont.truetype(c, size)
+    return ImageFont.load_default()
+
+
+def _fallback_scene_image(out_path: Path, width: int, height: int, seed_idx: int):
+    palettes = [
+        ((38, 22, 34), (112, 54, 42)),
+        ((24, 34, 54), (78, 92, 118)),
+        ((46, 30, 22), (140, 92, 48)),
+    ]
+    c1, c2 = palettes[seed_idx % len(palettes)]
+    img = Image.new("RGB", (width, height), c1)
+    draw = ImageDraw.Draw(img)
+    for y in range(height):
+        r = int(c1[0] + (c2[0] - c1[0]) * (y / height))
+        g = int(c1[1] + (c2[1] - c1[1]) * (y / height))
+        b = int(c1[2] + (c2[2] - c1[2]) * (y / height))
+        draw.line([(0, y), (width, y)], fill=(r, g, b))
+    img.save(out_path, "JPEG", quality=92)
+
+
+def generate_scene_images(scenes: list, character_guide: str, mode: str, work_dir: Path) -> list[Path]:
+    img_dir = work_dir / "images"
+    img_dir.mkdir(parents=True, exist_ok=True)
+    hf_token = os.environ.get("HF_TOKEN", "")
+
+    width, height = (1280, 720) if mode == "long" else (720, 1280)
+    paths = []
+
+    for idx, scene in enumerate(scenes, start=1):
+        out_path = img_dir / f"scene_{idx:03d}.jpg"
+        prompt = f"{scene['image_prompt']}. Characters: {character_guide}. Cinematic Indian storytelling art, warm lighting, high detail, no text."
+        saved = False
+
+        if hf_token:
+            try:
+                resp = requests.post(
+                    HF_URL,
+                    headers={"Authorization": f"Bearer {hf_token}"},
+                    json={"inputs": prompt, "parameters": {"width": width, "height": height}},
+                    timeout=90,
+                )
+                if resp.status_code == 200 and resp.headers.get("content-type", "").startswith("image"):
+                    out_path.write_bytes(resp.content)
+                    saved = True
+            except Exception as exc:
+                print(f"[IMG] HF scene {idx} failed: {exc}")
+
+        if not saved:
+            _fallback_scene_image(out_path, width, height, idx)
+        paths.append(out_path)
+
+    return paths
+
+
+def generate_thumbnail(base_image: Path, headline: str, out_path: Path):
+    img = Image.open(base_image).convert("RGBA").resize((1280, 720))
+    overlay = Image.new("RGBA", (1280, 720), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(overlay)
+    # Dark gradient on left/bottom for punchy readable text
+    for x in range(720):
+        alpha = int(210 * (1 - x / 720))
+        draw.line([(x, 0), (x, 720)], fill=(12, 8, 14, alpha))
+    combined = Image.alpha_composite(img, overlay).convert("RGB")
+    draw = ImageDraw.Draw(combined)
+
+    font = _find_font(68)
+    wrapped = textwrap.wrap(headline.strip(), width=14)[:3]
+    y = 190
+    for line in wrapped:
+        draw.text((64, y + 4), line, font=font, fill=(0, 0, 0))
+        draw.text((60, y), line, font=font, fill=(255, 224, 102))
+        y += 95
+
+    combined.save(out_path, "JPEG", quality=94)

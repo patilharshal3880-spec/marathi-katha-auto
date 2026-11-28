@@ -6,13 +6,6 @@ from google import genai
 from google.genai import types
 
 
-CTA_BY_LANG = {
-    "marathi": "अशाच हृदयस्पर्शी कथांसाठी चॅनेलला नक्की Subscribe करा, आणि ही संपूर्ण कथा पाहण्यासाठी खाली दिलेल्या लिंकवर क्लिक करा!",
-    "hindi": "ऐसी ही दिल छू लेने वाली कहानियों के लिए चैनल को Subscribe करें, और पूरी कहानी देखने के लिए नीचे दिए गए लिंक पर क्लिक करें!",
-    "english": "Subscribe for more touching stories, and click the link below to watch the full story!",
-}
-
-
 def _clean_json(text: str) -> dict:
     text = text.strip()
     m = re.search(r"```(?:json)?\s*(\{.*\})\s*```", text, re.DOTALL)
@@ -40,31 +33,50 @@ def generate_story(config: dict, mode: str = "long") -> dict:
     analytics_path = Path("analytics_insights.json")
     insights = json.loads(analytics_path.read_text(encoding="utf-8")) if analytics_path.exists() else {}
 
+    long_story_path = Path("latest_long_story.json")
+    latest_long = json.loads(long_story_path.read_text(encoding="utf-8")) if long_story_path.exists() else {}
+
     lang_label = {"marathi": "Marathi (मराठी)", "hindi": "Hindi (हिंदी)", "english": "English"}.get(lang, "Marathi")
     approx_scenes = 28 if mode == "long" else 6
 
-    short_rule = ""
+    synergy_block = ""
+    if mode == "short" and latest_long.get("title"):
+        synergy_block = f"""
+IMPORTANT — RELATED LONG VIDEO SYNERGY:
+Create this Short as an intense, curiosity-driven TEASER / PART of this ongoing Long Story on our channel so viewers who click the Related Video link get this exact full story:
+Long Story Title: {latest_long.get("title")}
+Characters: {latest_long.get("character_guide", "")}
+Story Summary/Context: {latest_long.get("summary", "")}
+Pick a gripping turning point or suspenseful moment from this story and stop right before the big reveal!
+"""
+
     if mode == "short":
-        cta_text = CTA_BY_LANG.get(lang, CTA_BY_LANG["marathi"])
-        short_rule = f"""
-6. SHORT VIDEO CTA RULE: Build intense suspense and end on an emotional cliffhanger. In the VERY LAST scene, end the narration with this exact call-to-action: "{cta_text}"
+        cta_instruction = f"""
+6. PSYCHOLOGICAL CTA IN LAST SCENE (in {lang_label}):
+End on a nail-biting cliffhanger, then naturally speak a compelling Call-To-Action that makes the viewer curious enough to click the link below (e.g. asking what happened next inside that room/letter, telling them to click the link below to hear the full story, and asking them to Like the video and Subscribe if the story touched their heart). Keep the wording fresh and natural in {lang_label}.
+"""
+    else:
+        cta_instruction = f"""
+6. LONG VIDEO ENGAGEMENT CTA (in {lang_label}):
+Start immediately with a 25-30 second suspense hook. End with a heartfelt moral takeaway and invite viewers to Like the video, share their thoughts in the comments, and Subscribe for more touching stories.
 """
 
     prompt = f"""
-You are an expert emotional & moral storyteller for YouTube (style similar to 'Kahaniyan 2.O', clean family-friendly, deeply touching, with a strong moral twist).
+You are a master emotional & moral storyteller for YouTube (style similar to 'Kahaniyan 2.O', clean family-friendly, deeply touching, with a strong emotional twist).
 Language: {lang_label}
-Mode: {"Long-form story (~12-18 minutes)" if mode == "long" else "YouTube Short (~45-55 seconds suspense cliffhanger)"}
+Mode: {"Long-form story (~12-18 minutes)" if mode == "long" else "YouTube Short (~45-55 seconds suspense teaser)"}
 Target total narration length: approximately {target_chars} characters.
 Number of visual scenes: {approx_scenes} (each scene ~{scene_sec}s in long or ~8s in short so visuals change smoothly).
 
 Avoid repeating these recent titles/plots: {json.dumps(used_titles, ensure_ascii=False)}
 Weekly winning themes/insights: {json.dumps(insights, ensure_ascii=False)}
 Suggested theme pool: {json.dumps(config.get("story_themes", []), ensure_ascii=False)}
+{synergy_block}
 
 STRICT RULES:
-1. Start immediately with a gripping SUSPENSE HOOK in scene 1 (NO "Namaskar mitranno" or generic intro).
-2. Keep dialogue natural, emotional, and culturally grounded. End long stories with a heartfelt moral takeaway.
-3. For EVERY scene, write a highly specific English `image_prompt` that visually depicts the EXACT moment, setting, facial expression, and action in that scene (Indian middle-class home, village, hospital, rain, temple, etc. — NO text/words in image_prompt) keeping the same character appearance from `character_guide`.
+1. Start immediately with a gripping SUSPENSE HOOK in scene 1 (NO "Namaskar mitranno" or generic greeting).
+2. Keep dialogue natural, emotional, and culturally grounded.
+3. For EVERY scene, write a highly specific English `image_prompt` depicting the EXACT moment, Indian setting, facial expression, and action (NO text/words in image_prompt) keeping the same character appearance from `character_guide`.
 4. Return ONLY valid JSON with this exact schema:
 {{
   "title": "Compelling title in {lang_label} (max 90 chars)",
@@ -72,6 +84,7 @@ STRICT RULES:
   "description": "2-3 sentence summary + moral + 4 hashtags in {lang_label}",
   "tags": ["tag1", "tag2", "tag3", "tag4", "tag5", "tag6", "tag7", "tag8"],
   "character_guide": "Consistent visual description of main characters in English",
+  "summary": "3-4 sentence plot summary for future Shorts teaser generation",
   "scenes": [
     {{
       "scene_id": 1,
@@ -80,7 +93,7 @@ STRICT RULES:
     }}
   ]
 }}
-{short_rule}
+{cta_instruction}
 """
     resp = client.models.generate_content(
         model="gemini-3.8-flash",

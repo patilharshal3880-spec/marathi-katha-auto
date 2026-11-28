@@ -35,6 +35,7 @@ def main():
     if args.gender:
         config["speaker_gender"] = args.gender.lower()
 
+    lang = config.get("language", "marathi").lower()
     work_dir = Path("build") / args.mode
     work_dir.mkdir(parents=True, exist_ok=True)
 
@@ -48,7 +49,10 @@ def main():
 
     full_text = "\n\n".join(s["narration"].strip() for s in story["scenes"] if s.get("narration"))
     out_mp4 = work_dir / f"{args.mode}_final.mp4"
-    build_video(img_paths, durations, narration_mp3, full_text, args.mode, float(config.get("bgm_volume", 0.08)), out_mp4)
+    build_video(
+        img_paths, durations, narration_mp3, full_text, lang,
+        args.mode, float(config.get("bgm_volume", 0.08)), out_mp4
+    )
 
     if not args.dry_run:
         pub_time = config.get("publish_time_ist_long", "20:00") if args.mode == "long" else config.get("publish_time_ist_short", "13:30")
@@ -66,6 +70,13 @@ def main():
         hist = json.loads(hist_path.read_text(encoding="utf-8")) if hist_path.exists() else {"used_titles": []}
         hist.setdefault("used_titles", []).append(story["title"])
         hist_path.write_text(json.dumps(hist, ensure_ascii=False, indent=2), encoding="utf-8")
+
+        if args.mode == "long":
+            Path("latest_long_story.json").write_text(json.dumps({
+                "title": story["title"],
+                "character_guide": story.get("character_guide", ""),
+                "summary": story.get("summary", ""),
+            }, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
 if __name__ == "__main__":

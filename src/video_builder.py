@@ -6,6 +6,13 @@ from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 
 
+CTA_LABELS = {
+    "marathi": ("Like करा", "Subscribe", "संपूर्ण कथा ऐकण्यासाठी खालील लिंकवर क्लिक करा!", "कमेंटमध्ये तुमचे मत नक्की कळवा!"),
+    "hindi": ("Like करें", "Subscribe", "पूरी कहानी सुनने के लिए नीचे लिंक पर क्लिक करें!", "कमेंट में अपनी राय ज़रूर लिखें!"),
+    "english": ("Like", "Subscribe", "Click the link below to watch the full story!", "Share your thoughts in the comments!"),
+}
+
+
 def _pick_bgm() -> Path | None:
     bgm_dir = Path("assets/bgm")
     if not bgm_dir.exists():
@@ -27,10 +34,79 @@ def _find_devanagari_font(size: int) -> ImageFont.FreeTypeFont:
     return ImageFont.load_default()
 
 
+def _draw_thumb_icon(draw: ImageDraw.ImageDraw, cx: int, cy: int, color):
+    draw.rectangle([cx - 18, cy - 4, cx - 7, cy + 16], fill=color)
+    draw.polygon([(cx - 5, cy - 2), (cx + 2, cy - 18), (cx + 9, cy - 18), (cx + 7, cy - 4), (cx + 18, cy - 4), (cx + 16, cy + 16), (cx - 5, cy + 16)], fill=color)
+
+
+def _draw_bell_icon(draw: ImageDraw.ImageDraw, cx: int, cy: int, color):
+    draw.chord([cx - 15, cy - 16, cx + 15, cy + 10], 180, 360, fill=color)
+    draw.rectangle([cx - 15, cy - 4, cx + 15, cy + 9], fill=color)
+    draw.rectangle([cx - 20, cy + 7, cx + 20, cy + 13], fill=color)
+    draw.ellipse([cx - 5, cy + 13, cx + 5, cy + 20], fill=color)
+
+
+def _draw_down_arrow(draw: ImageDraw.ImageDraw, cx: int, cy: int, color):
+    draw.rectangle([cx - 5, cy - 16, cx + 5, cy + 4], fill=color)
+    draw.polygon([(cx - 16, cy + 2), (cx + 16, cy + 2), (cx, cy + 18)], fill=color)
+
+
+def _render_cta_card_png(lang: str, is_short: bool, out_png: Path) -> tuple[int, int]:
+    w = 980 if is_short else 900
+    h = 256 if is_short else 184
+    img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(img)
+
+    draw.rounded_rectangle([4, 4, w - 4, h - 4], radius=40, fill=(18, 12, 20, 232), outline=(255, 205, 86, 235), width=6)
+
+    like_lbl, sub_lbl, short_sub, long_sub = CTA_LABELS.get(lang, CTA_LABELS["marathi"])
+    f_btn = _find_devanagari_font(42 if is_short else 38)
+    f_sub = _find_devanagari_font(36 if is_short else 34)
+
+    bw = 350 if is_short else 330
+    bh = 88 if is_short else 80
+    gap = 36
+    cx = w // 2
+    bx1 = cx - bw - gap // 2
+    bx2 = cx + gap // 2
+    by = 32
+
+    draw.rounded_rectangle([bx1, by, bx1 + bw, by + bh], radius=26, fill=(255, 255, 255, 245))
+    _draw_thumb_icon(draw, bx1 + 56, by + bh // 2, (20, 20, 20))
+    draw.text((bx1 + bw // 2 + 24, by + bh // 2), like_lbl, font=f_btn, fill=(20, 20, 20), anchor="mm")
+
+    draw.rounded_rectangle([bx2, by, bx2 + bw, by + bh], radius=26, fill=(220, 38, 38, 255))
+    _draw_bell_icon(draw, bx2 + 52, by + bh // 2, (255, 255, 255))
+    draw.text((bx2 + bw // 2 + 24, by + bh // 2), sub_lbl, font=f_btn, fill=(255, 255, 255), anchor="mm")
+
+    if is_short:
+        _draw_down_arrow(draw, 70, 184, (255, 224, 102))
+        draw.text((cx + 24, 184), short_sub, font=f_sub, fill=(255, 224, 102), anchor="mm")
+    else:
+        draw.text((cx, 144), long_sub, font=f_sub, fill=(255, 224, 102), anchor="mm")
+
+    img.save(out_png, "PNG")
+    return w, h
+
+
+def _generate_pop_bell_sound(out_wav: Path):
+    # Pleasant 0.7s soft chime using FFmpeg sine synthesis
+    subprocess.run([
+        "ffmpeg", "-y",
+        "-f", "lavfi", "-i", "sine=frequency=880:duration=0.18",
+        "-f", "lavfi", "-i", "sine=frequency=1320:duration=0.35",
+        "-filter_complex",
+        "[0:a]afade=t=out:st=0.05:d=0.13,volume=0.28[a0];"
+        "[1:a]adelay=110|110,afade=t=out:st=0.12:d=0.23,volume=0.25[a1];"
+        "[a0][a1]amix=inputs=2:duration=longest[out]",
+        "-map", "[out]", "-ar", "44100", "-ac", "2", str(out_wav)
+    ], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
 def _render_scrolling_text_png(full_text: str, width: int, band_h: int, out_png: Path, is_short: bool):
-    font_size = 44 if is_short else 42
+    font_size = 66 if is_short else 60
     font = _find_devanagari_font(font_size)
-    wrap_chars = 28 if is_short else 58
+    wrap_chars = 23 if is_short else 44
 
     lines = []
     for para in full_text.split("\n"):
@@ -38,10 +114,9 @@ def _render_scrolling_text_png(full_text: str, width: int, band_h: int, out_png:
         if not para:
             continue
         lines.extend(textwrap.wrap(para, width=wrap_chars))
-        lines.append("")  # small paragraph gap
+        lines.append("")
 
-    line_h = int(font_size * 1.45)
-    # Add top & bottom padding equal to band_h so text scrolls cleanly in and out
+    line_h = int(font_size * 1.48)
     total_h = band_h + len(lines) * line_h + band_h
     img = Image.new("RGBA", (width, total_h), (0, 0, 0, 0))
     draw = ImageDraw.Draw(img)
@@ -49,16 +124,14 @@ def _render_scrolling_text_png(full_text: str, width: int, band_h: int, out_png:
     y = band_h
     for line in lines:
         if line:
-            bbox = draw.textbbox((0, 0), line, font=font, stroke_width=4)
-            tw = bbox[2] - bbox[0]
-            x = max(40, (width - tw) // 2)
             draw.text(
-                (x, y),
+                (width // 2, y),
                 line,
                 font=font,
                 fill=(255, 255, 255, 255),
-                stroke_width=4,
+                stroke_width=6,
                 stroke_fill=(0, 0, 0, 235),
+                anchor="ma",
             )
         y += line_h
 
@@ -71,6 +144,7 @@ def build_video(
     durations: list[float],
     narration_audio: Path,
     full_text: str,
+    lang: str,
     mode: str,
     bgm_volume: float,
     out_mp4: Path,
@@ -107,18 +181,33 @@ def build_video(
         check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
     )
 
-    total_dur = max(1.0, sum(durations))
-    band_h = 520 if is_short else 300
-    band_y = 1120 if is_short else 730
+    total_dur = max(8.0, sum(durations))
+    # Full-screen bottom-to-top scroll above the YouTube UI safe zone
+    band_h = 1520 if is_short else 920
+    band_y = 60 if is_short else 40
     scroll_png = work_dir / "scroll_text.png"
     total_scroll_h = _render_scrolling_text_png(full_text, w, band_h, scroll_png, is_short)
     scroll_dist = max(1, total_scroll_h - band_h)
 
+    cta_png = work_dir / "cta_card.png"
+    cta_w, _ = _render_cta_card_png(lang, is_short, cta_png)
+    cta_x = (w - cta_w) // 2
+    cta_y = 1190 if is_short else 710
+    cta_start = max(1.0, total_dur - 7.5)
+    cta_fade_out = max(cta_start + 1.0, total_dur - 0.8)
+    cta_delay_ms = int(cta_start * 1000)
+
+    cta_sound = work_dir / "cta_sound.wav"
+    _generate_pop_bell_sound(cta_sound)
+
     bgm = _pick_bgm()
-    # Smooth upward scrolling crop window overlaid onto the scene (no black box, 100% accurate Devanagari)
+    # Subtle 18% dark scrim + full-screen bottom-to-top scroll + animated fade-in/out CTA card
     video_filter = (
+        f"[0:v]drawbox=x=0:y=0:w={w}:h={h}:color=black@0.18:t=fill[bg];"
         f"[1:v]format=rgba,crop={w}:{band_h}:0:'min({scroll_dist},t*{scroll_dist}/{total_dur:.3f})'[scr];"
-        f"[0:v][scr]overlay=0:{band_y}[vout]"
+        f"[bg][scr]overlay=0:{band_y}[with_txt];"
+        f"[2:v]format=rgba,fade=t=in:st={cta_start:.2f}:d=0.6:alpha=1,fade=t=out:st={cta_fade_out:.2f}:d=0.6:alpha=1[cta];"
+        f"[with_txt][cta]overlay={cta_x}:{cta_y}:enable='between(t,{cta_start:.2f},{total_dur:.2f})'[vout]"
     )
 
     if bgm:
@@ -126,10 +215,15 @@ def build_video(
             "ffmpeg", "-y",
             "-i", str(raw_video),
             "-loop", "1", "-t", f"{total_dur:.3f}", "-i", str(scroll_png),
+            "-loop", "1", "-t", f"{total_dur:.3f}", "-i", str(cta_png),
             "-i", str(narration_audio),
             "-stream_loop", "-1", "-i", str(bgm),
+            "-i", str(cta_sound),
             "-filter_complex",
-            f"{video_filter};[3:a]volume={bgm_volume}[bgm];[2:a][bgm]amix=inputs=2:duration=first:dropout_transition=2[aout]",
+            f"{video_filter};"
+            f"[4:a]volume={bgm_volume}[bgm];"
+            f"[5:a]adelay={cta_delay_ms}|{cta_delay_ms}[bell];"
+            f"[3:a][bgm][bell]amix=inputs=3:duration=first:dropout_transition=2[aout]",
             "-map", "[vout]", "-map", "[aout]",
             "-c:v", "libx264", "-preset", "veryfast", "-crf", "23",
             "-c:a", "aac", "-b:a", "192k", "-shortest", str(out_mp4)
@@ -139,10 +233,14 @@ def build_video(
             "ffmpeg", "-y",
             "-i", str(raw_video),
             "-loop", "1", "-t", f"{total_dur:.3f}", "-i", str(scroll_png),
+            "-loop", "1", "-t", f"{total_dur:.3f}", "-i", str(cta_png),
             "-i", str(narration_audio),
+            "-i", str(cta_sound),
             "-filter_complex",
-            video_filter,
-            "-map", "[vout]", "-map", "2:a",
+            f"{video_filter};"
+            f"[4:a]adelay={cta_delay_ms}|{cta_delay_ms}[bell];"
+            f"[3:a][bell]amix=inputs=2:duration=first:dropout_transition=2[aout]",
+            "-map", "[vout]", "-map", "[aout]",
             "-c:v", "libx264", "-preset", "veryfast", "-crf", "23",
             "-c:a", "aac", "-b:a", "192k", "-shortest", str(out_mp4)
         ]

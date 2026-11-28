@@ -4,13 +4,14 @@ import time
 from pathlib import Path
 from urllib.parse import quote
 import requests
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFont, ImageOps
 
 
 HF_MODELS = [
     "https://router.huggingface.co/hf-inference/models/stabilityai/stable-diffusion-3-medium-diffusers",
     "https://router.huggingface.co/hf-inference/models/stabilityai/stable-diffusion-xl-base-1.0",
 ]
+HEADERS = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36"}
 
 
 def _find_font(size: int) -> ImageFont.FreeTypeFont:
@@ -49,13 +50,14 @@ def generate_scene_images(scenes: list, character_guide: str, mode: str, work_di
 
     width, height = (1280, 720) if mode == "long" else (720, 1280)
     paths = []
+    successful_ai_paths = []
 
     for idx, scene in enumerate(scenes, start=1):
         out_path = img_dir / f"scene_{idx:03d}.jpg"
         prompt = f"{scene['image_prompt']}. Characters: {character_guide}. Cinematic Indian storytelling art, warm emotional lighting, high detail, no text."
         saved = False
 
-        # 1. Try Hugging Face Inference Models
+        # 1. Hugging Face Inference
         if hf_token:
             for hf_url in HF_MODELS:
                 try:
@@ -73,15 +75,18 @@ def generate_scene_images(scenes: list, character_guide: str, mode: str, work_di
                 except Exception as exc:
                     print(f"[IMG] HF scene {idx} failed: {exc}")
 
-        # 2. Free Pollinations.ai with spacing & retries so rate limits don't drop scenes 2..N
+        # 2. Pollinations.ai with 6s spacing & 4 retries
         if not saved:
-            for attempt in range(3):
+            for attempt in range(4):
                 try:
                     if idx > 1 or attempt > 0:
-                        time.sleep(5)
-                    pol_url = f"https://image.pollinations.ai/prompt/{quote(prompt)}?width={width}&height={height}&nologo=true&seed={idx * 17 + attempt}"
-                    resp = requests.get(pol_url, timeout=90)
-                    if resp.status_code == 200 and resp.headers.get("content-type", "").startswith("image"):
+                        time.sleep(6 + attempt * 2)
+                    pol_url = (
+                        f"https://image.pollinations.ai/prompt/{quote(prompt)}"
+                        f"?width={width}&height={height}&model=flux&nologo=true&seed={idx * 23 + attempt}"
+                    )
+                    resp = requests.get(pol_url, headers=HEADERS, timeout=90)
+                    if resp.status_code == 200 and resp.headers.get("content-type", "").startswith("image") and len(resp.content) > 5000:
                         out_path.write_bytes(resp.content)
                         saved = True
                         print(f"[IMG] Pollinations generated scene {idx}")
@@ -90,9 +95,20 @@ def generate_scene_images(scenes: list, character_guide: str, mode: str, work_di
                 except Exception as exc:
                     print(f"[IMG] Pollinations scene {idx} attempt {attempt+1} failed: {exc}")
 
-        if not saved:
+        if saved:
+            successful_ai_paths.append(out_path)
+        elif successful_ai_paths:
+            # Reuse an existing real AI scene image with mirror/crop variation instead of a blank color box!
+            donor = successful_ai_paths[(idx - 1) % len(successful_ai_paths)]
+            img = Image.open(donor).convert("RGB")
+            if idx % 2 == 0:
+                img = ImageOps.mirror(img)
+            img.save(out_path, "JPEG", quality=92)
+            print(f"[IMG] Reused AI scene variation for scene {idx}")
+        else:
             print(f"[IMG] Using gradient fallback for scene {idx}")
             _fallback_scene_image(out_path, width, height, idx)
+
         paths.append(out_path)
 
     return paths

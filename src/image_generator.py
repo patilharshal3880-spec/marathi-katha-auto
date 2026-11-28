@@ -1,8 +1,9 @@
 import os
 import textwrap
 from pathlib import Path
+from urllib.parse import quote
 import requests
-from PIL import Image, ImageDraw, ImageFont, ImageFilter
+from PIL import Image, ImageDraw, ImageFont
 
 
 HF_URL = "https://router.huggingface.co/hf-inference/models/black-forest-labs/FLUX.1-schnell"
@@ -47,9 +48,10 @@ def generate_scene_images(scenes: list, character_guide: str, mode: str, work_di
 
     for idx, scene in enumerate(scenes, start=1):
         out_path = img_dir / f"scene_{idx:03d}.jpg"
-        prompt = f"{scene['image_prompt']}. Characters: {character_guide}. Cinematic Indian storytelling art, warm lighting, high detail, no text."
+        prompt = f"{scene['image_prompt']}. Characters: {character_guide}. Cinematic Indian storytelling art, warm emotional lighting, high detail, no text."
         saved = False
 
+        # 1. Try Hugging Face FLUX
         if hf_token:
             try:
                 resp = requests.post(
@@ -61,10 +63,26 @@ def generate_scene_images(scenes: list, character_guide: str, mode: str, work_di
                 if resp.status_code == 200 and resp.headers.get("content-type", "").startswith("image"):
                     out_path.write_bytes(resp.content)
                     saved = True
+                    print(f"[IMG] HF generated scene {idx}")
+                else:
+                    print(f"[IMG] HF scene {idx} status {resp.status_code}: {resp.text[:120]}")
             except Exception as exc:
                 print(f"[IMG] HF scene {idx} failed: {exc}")
 
+        # 2. Free Pollinations.ai AI image backup (no API key required)
         if not saved:
+            try:
+                pol_url = f"https://image.pollinations.ai/prompt/{quote(prompt)}?width={width}&height={height}&nologo=true&seed={idx * 17}"
+                resp = requests.get(pol_url, timeout=90)
+                if resp.status_code == 200 and resp.headers.get("content-type", "").startswith("image"):
+                    out_path.write_bytes(resp.content)
+                    saved = True
+                    print(f"[IMG] Pollinations generated scene {idx}")
+            except Exception as exc:
+                print(f"[IMG] Pollinations scene {idx} failed: {exc}")
+
+        if not saved:
+            print(f"[IMG] Using gradient fallback for scene {idx}")
             _fallback_scene_image(out_path, width, height, idx)
         paths.append(out_path)
 
@@ -75,7 +93,6 @@ def generate_thumbnail(base_image: Path, headline: str, out_path: Path):
     img = Image.open(base_image).convert("RGBA").resize((1280, 720))
     overlay = Image.new("RGBA", (1280, 720), (0, 0, 0, 0))
     draw = ImageDraw.Draw(overlay)
-    # Dark gradient on left/bottom for punchy readable text
     for x in range(720):
         alpha = int(210 * (1 - x / 720))
         draw.line([(x, 0), (x, 720)], fill=(12, 8, 14, alpha))

@@ -31,11 +31,10 @@ def build_video(
     for idx, (img_path, dur) in enumerate(zip(image_paths, durations), start=1):
         clip_out = clips_dir / f"clip_{idx:03d}.mp4"
         frames = max(24, int(round(dur * fps)))
-        # Subtle Ken Burns zoom-in
         vf = (
             f"scale={w*2}:{h*2}:force_original_aspect_ratio=increase,"
             f"crop={w*2}:{h*2},"
-            f"zoompan=z='min(zoom+0.0007,1.15)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d={frames}:s={w}x{h}:fps={fps},"
+            f"zoompan=z='min(zoom+0.0008,1.16)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d={frames}:s={w}x{h}:fps={fps},"
             f"format=yuv420p"
         )
         subprocess.run(
@@ -52,10 +51,16 @@ def build_video(
         check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
     )
 
-    # Mix narration + optional BGM, and burn clean subtitles
     bgm = _pick_bgm()
     escaped_srt = str(srt_path.resolve()).replace(":", "\\:")
-    sub_style = "FontName=Noto Sans Devanagari,FontSize=20,PrimaryColour=&H00FFFFFF,OutlineColour=&H00000000,BackColour=&H80000000,BorderStyle=3,Outline=1,MarginV=35"
+    # BorderStyle=1 removes the dark highlight box completely; crisp outline + shadow keeps background visible
+    margin_v = 175 if mode == "short" else 42
+    font_size = 18 if mode == "short" else 21
+    sub_style = (
+        f"FontName=Noto Sans Devanagari,FontSize={font_size},Bold=1,"
+        f"PrimaryColour=&H00FFFFFF,OutlineColour=&H00000000,BackColour=&H64000000,"
+        f"BorderStyle=1,Outline=2,Shadow=1,Alignment=2,MarginV={margin_v}"
+    )
     vf_sub = f"subtitles='{escaped_srt}':force_style='{sub_style}'"
 
     if bgm:

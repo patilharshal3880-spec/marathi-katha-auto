@@ -2,8 +2,8 @@
   "language": "marathi",
   "speaker_gender": "female",
   "gemini_voices": {
-    "female": "Aoede",
-    "male": "Charon"
+    "female": "Sulafat",
+    "male": "Gacrux"
   },
   "edge_voices": {
     "marathi": {

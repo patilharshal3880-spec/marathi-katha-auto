@@ -39,7 +39,7 @@ jobs:
           YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
           YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
         run: |
-          python src/main.py --mode short --language "${{ github.event.inputs.language }}" --gender "${{ github.event.inputs.speaker_gender }}"
+          python -u src/main.py --mode short --language "${{ github.event.inputs.language }}" --gender "${{ github.event.inputs.speaker_gender }}"
       - name: Commit updated history.json
         run: |
           git config user.name "github-actions[bot]"

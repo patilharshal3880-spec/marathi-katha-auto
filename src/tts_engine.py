@@ -1,11 +1,10 @@
 import asyncio
+import base64
 import os
 import subprocess
-import wave
 from pathlib import Path
 import edge_tts
 from google import genai
-from google.genai import types
 
 
 def _get_audio_duration(path: Path) -> float:
@@ -25,40 +24,38 @@ def _format_srt_time(seconds: float) -> str:
     return f"{h:02d}:{m:02d}:{s:02d},{ms:03d}"
 
 
-def _gemini_tts_chunk(text: str, voice_name: str, lang: str, out_wav: Path) -> bool:
+def _gemini_tts_chunk(text: str, voice_name: str, out_wav: Path) -> bool:
     api_key = os.environ.get("GEMINI_API_KEY", "")
     if not api_key:
         return False
-    style_prompt = (
-        f"Read this {lang} emotional family story like a warm, deeply expressive Indian storyteller. "
-        "Use natural breathing pauses, gentle suspense during twists, and heartfelt softness in sad moments:\n\n"
-        f"{text}"
-    )
-    for model_name in ("gemini-3.8-flash-tts", "gemini-3.1-flash-tts-preview"):
+    style = "warm, deeply emotional Indian storyteller with natural pauses and heartfelt tone"
+    client = genai.Client(api_key=api_key, http_options={"api_version": "v1beta"})
+
+    for model_name in ("gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts"):
         try:
-            client = genai.Client(api_key=api_key)
-            resp = client.models.generate_content(
+            interaction = client.interactions.create(
                 model=model_name,
-                contents=style_prompt,
-                config=types.GenerateContentConfig(
-                    response_modalities=["AUDIO"],
-                    speech_config=types.SpeechConfig(
-                        voice_config=types.VoiceConfig(
-                            prebuilt_voice_config=types.PrebuiltVoiceConfig(voice_name=voice_name)
-                        )
-                    ),
-                ),
+                input=[{
+                    "type": "user_input",
+                    "content": [{
+                        "type": "text",
+                        "text": text,
+                        "annotations": [{
+                            "type": "speech_metadata",
+                            "style": style,
+                        }],
+                    }],
+                }],
+                response_format={"type": "audio"},
+                generation_config={
+                    "speech_config": [{"voice": voice_name}]
+                },
             )
-            part = resp.candidates[0].content.parts[0]
-            pcm_data = part.inline_data.data
-            with wave.open(str(out_wav), "wb") as wf:
-                wf.setnchannels(1)
-                wf.setsampwidth(2)
-                wf.setframerate(24000)
-                wf.writeframes(pcm_data)
-            if out_wav.exists() and out_wav.stat().st_size > 1000:
-                print(f"[TTS] Generated audio with {model_name} ({voice_name})")
-                return True
+            if getattr(interaction, "output_audio", None) and interaction.output_audio.data:
+                out_wav.write_bytes(base64.b64decode(interaction.output_audio.data))
+                if out_wav.exists() and out_wav.stat().st_size > 1000:
+                    print(f"[TTS] Generated audio with {model_name} ({voice_name})")
+                    return True
         except Exception as exc:
             print(f"[TTS] {model_name} failed: {exc}")
     return False
@@ -82,7 +79,7 @@ def synthesize_scenes(scenes: list, config: dict, work_dir: Path) -> tuple[list,
 
     lang = config.get("language", "marathi").lower()
     gender = config.get("speaker_gender", "female").lower()
-    gemini_voice = config.get("gemini_voices", {}).get(gender, "Aoede")
+    gemini_voice = config.get("gemini_voices", {}).get(gender, "Sulafat")
     edge_voice = config.get("edge_voices", {}).get(lang, {}).get(gender, "mr-IN-AarohiNeural")
 
     scene_durations = []
@@ -95,9 +92,7 @@ def synthesize_scenes(scenes: list, config: dict, work_dir: Path) -> tuple[list,
         wav_path = audio_dir / f"scene_{idx:03d}.wav"
         mp3_path = audio_dir / f"scene_{idx:03d}.mp3"
 
-        used_gemini = False
-        if idx <= 10:
-            used_gemini = _gemini_tts_chunk(text, gemini_voice, lang, wav_path)
+        used_gemini = _gemini_tts_chunk(text, gemini_voice, wav_path)
 
         if used_gemini:
             subprocess.run(
@@ -120,7 +115,6 @@ def synthesize_scenes(scenes: list, config: dict, work_dir: Path) -> tuple[list,
         scene_durations.append(dur)
         segment_files.append(mp3_path)
 
-        # Flowing 3-4 word chunks so subtitles move smoothly without blocking the scene
         chunks = _chunk_words_for_flow(text, words_per_line=4)
         total_chars = max(1, sum(len(c) for c in chunks))
         sub_cursor = cursor

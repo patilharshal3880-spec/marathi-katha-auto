@@ -39,15 +39,16 @@ def main():
     work_dir.mkdir(parents=True, exist_ok=True)
 
     story = generate_story(config, mode=args.mode)
-    durations, narration_mp3, srt_path = synthesize_scenes(story["scenes"], config, work_dir)
+    durations, narration_mp3, _ = synthesize_scenes(story["scenes"], config, work_dir)
     img_paths = generate_scene_images(story["scenes"], story.get("character_guide", ""), args.mode, work_dir)
 
     thumb_path = work_dir / "thumbnail.jpg"
     if args.mode == "long":
         generate_thumbnail(img_paths[0], story.get("thumbnail_text", story["title"]), thumb_path)
 
+    full_text = "\n\n".join(s["narration"].strip() for s in story["scenes"] if s.get("narration"))
     out_mp4 = work_dir / f"{args.mode}_final.mp4"
-    build_video(img_paths, durations, narration_mp3, srt_path, args.mode, float(config.get("bgm_volume", 0.08)), out_mp4)
+    build_video(img_paths, durations, narration_mp3, full_text, args.mode, float(config.get("bgm_volume", 0.08)), out_mp4)
 
     if not args.dry_run:
         pub_time = config.get("publish_time_ist_long", "20:00") if args.mode == "long" else config.get("publish_time_ist_short", "13:30")

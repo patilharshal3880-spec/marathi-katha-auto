@@ -1,12 +1,16 @@
 import os
 import textwrap
+import time
 from pathlib import Path
 from urllib.parse import quote
 import requests
 from PIL import Image, ImageDraw, ImageFont
 
 
-HF_URL = "https://router.huggingface.co/hf-inference/models/black-forest-labs/FLUX.1-schnell"
+HF_MODELS = [
+    "https://router.huggingface.co/hf-inference/models/stabilityai/stable-diffusion-3-medium-diffusers",
+    "https://router.huggingface.co/hf-inference/models/stabilityai/stable-diffusion-xl-base-1.0",
+]
 
 
 def _find_font(size: int) -> ImageFont.FreeTypeFont:
@@ -51,35 +55,40 @@ def generate_scene_images(scenes: list, character_guide: str, mode: str, work_di
         prompt = f"{scene['image_prompt']}. Characters: {character_guide}. Cinematic Indian storytelling art, warm emotional lighting, high detail, no text."
         saved = False
 
-        # 1. Try Hugging Face FLUX
+        # 1. Try Hugging Face Inference Models
         if hf_token:
-            try:
-                resp = requests.post(
-                    HF_URL,
-                    headers={"Authorization": f"Bearer {hf_token}"},
-                    json={"inputs": prompt, "parameters": {"width": width, "height": height}},
-                    timeout=90,
-                )
-                if resp.status_code == 200 and resp.headers.get("content-type", "").startswith("image"):
-                    out_path.write_bytes(resp.content)
-                    saved = True
-                    print(f"[IMG] HF generated scene {idx}")
-                else:
-                    print(f"[IMG] HF scene {idx} status {resp.status_code}: {resp.text[:120]}")
-            except Exception as exc:
-                print(f"[IMG] HF scene {idx} failed: {exc}")
+            for hf_url in HF_MODELS:
+                try:
+                    resp = requests.post(
+                        hf_url,
+                        headers={"Authorization": f"Bearer {hf_token}"},
+                        json={"inputs": prompt},
+                        timeout=60,
+                    )
+                    if resp.status_code == 200 and resp.headers.get("content-type", "").startswith("image"):
+                        out_path.write_bytes(resp.content)
+                        saved = True
+                        print(f"[IMG] HF generated scene {idx}")
+                        break
+                except Exception as exc:
+                    print(f"[IMG] HF scene {idx} failed: {exc}")
 
-        # 2. Free Pollinations.ai AI image backup (no API key required)
+        # 2. Free Pollinations.ai with spacing & retries so rate limits don't drop scenes 2..N
         if not saved:
-            try:
-                pol_url = f"https://image.pollinations.ai/prompt/{quote(prompt)}?width={width}&height={height}&nologo=true&seed={idx * 17}"
-                resp = requests.get(pol_url, timeout=90)
-                if resp.status_code == 200 and resp.headers.get("content-type", "").startswith("image"):
-                    out_path.write_bytes(resp.content)
-                    saved = True
-                    print(f"[IMG] Pollinations generated scene {idx}")
-            except Exception as exc:
-                print(f"[IMG] Pollinations scene {idx} failed: {exc}")
+            for attempt in range(3):
+                try:
+                    if idx > 1 or attempt > 0:
+                        time.sleep(5)
+                    pol_url = f"https://image.pollinations.ai/prompt/{quote(prompt)}?width={width}&height={height}&nologo=true&seed={idx * 17 + attempt}"
+                    resp = requests.get(pol_url, timeout=90)
+                    if resp.status_code == 200 and resp.headers.get("content-type", "").startswith("image"):
+                        out_path.write_bytes(resp.content)
+                        saved = True
+                        print(f"[IMG] Pollinations generated scene {idx}")
+                        break
+                    print(f"[IMG] Pollinations scene {idx} attempt {attempt+1} status {resp.status_code}")
+                except Exception as exc:
+                    print(f"[IMG] Pollinations scene {idx} attempt {attempt+1} failed: {exc}")
 
         if not saved:
             print(f"[IMG] Using gradient fallback for scene {idx}")

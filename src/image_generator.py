@@ -7,10 +7,7 @@ import requests
 from PIL import Image, ImageDraw, ImageFont, ImageOps
 
 
-HF_MODELS = [
-    "https://router.huggingface.co/hf-inference/models/stabilityai/stable-diffusion-3-medium-diffusers",
-    "https://router.huggingface.co/hf-inference/models/stabilityai/stable-diffusion-xl-base-1.0",
-]
+HF_MODELS = []
 HEADERS = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36"}
 
 
@@ -77,15 +74,15 @@ def generate_scene_images(scenes: list, character_guide: str, mode: str, work_di
 
         # 2. Pollinations.ai with 6s spacing & 4 retries
         if not saved:
-            for attempt in range(4):
+            for attempt in range(2):
                 try:
                     if idx > 1 or attempt > 0:
-                        time.sleep(6 + attempt * 2)
+                        time.sleep(3)
                     pol_url = (
                         f"https://image.pollinations.ai/prompt/{quote(prompt)}"
                         f"?width={width}&height={height}&model=flux&nologo=true&seed={idx * 23 + attempt}"
                     )
-                    resp = requests.get(pol_url, headers=HEADERS, timeout=90)
+                    resp = requests.get(pol_url, headers=HEADERS, timeout=30)
                     if resp.status_code == 200 and resp.headers.get("content-type", "").startswith("image") and len(resp.content) > 5000:
                         out_path.write_bytes(resp.content)
                         saved = True

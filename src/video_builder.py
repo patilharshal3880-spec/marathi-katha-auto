@@ -160,12 +160,12 @@ def build_video(
 
     for idx, (img_path, dur) in enumerate(zip(image_paths, durations), start=1):
         clip_out = clips_dir / f"clip_{idx:03d}.mp4"
-        frames = max(24, int(round(dur * fps)))
+        sw, sh = int(w * 1.14), int(h * 1.14)
         vf = (
-            f"scale={w*2}:{h*2}:force_original_aspect_ratio=increase,"
-            f"crop={w*2}:{h*2},"
-            f"zoompan=z='min(zoom+0.0008,1.16)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d={frames}:s={w}x{h}:fps={fps},"
-            f"format=yuv420p"
+            f"scale={sw}:{sh}:force_original_aspect_ratio=increase,"
+            f"crop={sw}:{sh},"
+            f"crop={w}:{h}:'(iw-{w})*min(1,t/{max(0.5, dur):.3f})':'(ih-{h})/2',"
+            f"fps={fps},format=yuv420p"
         )
         subprocess.run(
             ["ffmpeg", "-y", "-loop", "1", "-i", str(img_path), "-vf", vf, "-t", f"{dur:.3f}", "-an", str(clip_out)],

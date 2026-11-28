@@ -32,7 +32,7 @@ def _gemini_tts_chunk(text: str, voice_name: str, out_wav: Path) -> bool:
     try:
         client = genai.Client(api_key=api_key)
         resp = client.models.generate_content(
-            model="gemini-2.5-flash-preview-tts",
+            model="gemini-3.8-flash-tts",
             contents=f"Read this emotional story narration naturally with warm pauses:\n\n{text}",
             config=types.GenerateContentConfig(
                 response_modalities=["AUDIO"],

@@ -90,7 +90,6 @@ def _render_cta_card_png(lang: str, is_short: bool, out_png: Path) -> tuple[int,
 
 
 def _generate_pop_bell_sound(out_wav: Path):
-    # Pleasant 0.7s soft chime using FFmpeg sine synthesis
     subprocess.run([
         "ffmpeg", "-y",
         "-f", "lavfi", "-i", "sine=frequency=880:duration=0.18",
@@ -103,36 +102,32 @@ def _generate_pop_bell_sound(out_wav: Path):
     ], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
-def _render_scrolling_text_png(full_text: str, width: int, band_h: int, out_png: Path, is_short: bool):
-    font_size = 66 if is_short else 60
+def _render_scene_text_png(scene_text: str, width: int, band_h: int, out_png: Path, is_short: bool) -> int:
+    font_size = 64 if is_short else 56
     font = _find_devanagari_font(font_size)
     wrap_chars = 23 if is_short else 44
 
-    lines = []
-    for para in full_text.split("\n"):
-        para = para.strip()
-        if not para:
-            continue
-        lines.extend(textwrap.wrap(para, width=wrap_chars))
-        lines.append("")
+    lines = textwrap.wrap(scene_text.strip(), width=wrap_chars) or [""]
+    line_h = int(font_size * 1.45)
+    # Compact per-scene PNG (fast to decode!) with top/bottom scroll padding
+    pad_top = int(band_h * 0.55)
+    pad_bot = int(band_h * 0.45)
+    total_h = pad_top + len(lines) * line_h + pad_bot
 
-    line_h = int(font_size * 1.48)
-    total_h = band_h + len(lines) * line_h + band_h
     img = Image.new("RGBA", (width, total_h), (0, 0, 0, 0))
     draw = ImageDraw.Draw(img)
 
-    y = band_h
+    y = pad_top
     for line in lines:
-        if line:
-            draw.text(
-                (width // 2, y),
-                line,
-                font=font,
-                fill=(255, 255, 255, 255),
-                stroke_width=6,
-                stroke_fill=(0, 0, 0, 235),
-                anchor="ma",
-            )
+        draw.text(
+            (width // 2, y),
+            line,
+            font=font,
+            fill=(255, 255, 255, 255),
+            stroke_width=5,
+            stroke_fill=(0, 0, 0, 235),
+            anchor="ma",
+        )
         y += line_h
 
     img.save(out_png, "PNG")
@@ -156,23 +151,45 @@ def build_video(
     is_short = (mode == "short")
     w, h = (1080, 1920) if is_short else (1920, 1080)
     fps = 24
+    band_h = 1480 if is_short else 900
+    band_y = 70 if is_short else 45
+
+    scene_texts = [t.strip() for t in full_text.split("\n\n") if t.strip()]
+    while len(scene_texts) < len(image_paths):
+        scene_texts.append("")
+
+    print(f"[VID] Rendering {len(image_paths)} clips with synced per-scene Devanagari scroll...", flush=True)
     clip_paths = []
 
-    for idx, (img_path, dur) in enumerate(zip(image_paths, durations), start=1):
+    for idx, (img_path, dur, s_text) in enumerate(zip(image_paths, durations, scene_texts), start=1):
         clip_out = clips_dir / f"clip_{idx:03d}.mp4"
-        sw, sh = int(w * 1.14), int(h * 1.14)
+        txt_png = clips_dir / f"txt_{idx:03d}.png"
+        total_txt_h = _render_scene_text_png(s_text, w, band_h, txt_png, is_short)
+        scroll_dist = max(1, total_txt_h - band_h)
+        safe_dur = max(0.5, dur)
+
+        sw, sh = int(w * 1.12), int(h * 1.12)
         vf = (
-            f"scale={sw}:{sh}:force_original_aspect_ratio=increase,"
+            f"[0:v]scale={sw}:{sh}:force_original_aspect_ratio=increase,"
             f"crop={sw}:{sh},"
-            f"crop={w}:{h}:'(iw-{w})*min(1,t/{max(0.5, dur):.3f})':'(ih-{h})/2',"
-            f"fps={fps},format=yuv420p"
+            f"crop={w}:{h}:'(iw-{w})*min(1,t/{safe_dur:.3f})':'(ih-{h})/2',"
+            f"drawbox=x=0:y=0:w={w}:h={h}:color=black@0.20:t=fill[bg];"
+            f"[1:v]format=rgba,crop={w}:{band_h}:0:'min({scroll_dist},t*{scroll_dist}/{safe_dur:.3f})'[scr];"
+            f"[bg][scr]overlay=0:{band_y},fps={fps},format=yuv420p[vout]"
         )
-        subprocess.run(
-            ["ffmpeg", "-y", "-loop", "1", "-i", str(img_path), "-vf", vf, "-t", f"{dur:.3f}", "-an", str(clip_out)],
-            check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
-        )
+
+        subprocess.run([
+            "ffmpeg", "-y",
+            "-loop", "1", "-t", f"{safe_dur:.3f}", "-i", str(img_path),
+            "-loop", "1", "-t", f"{safe_dur:.3f}", "-i", str(txt_png),
+            "-filter_complex", vf,
+            "-map", "[vout]",
+            "-c:v", "libx264", "-preset", "ultrafast", "-crf", "23",
+            "-an", str(clip_out)
+        ], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         clip_paths.append(clip_out)
 
+    print("[VID] Concatenating clips & adding CTA + audio...", flush=True)
     concat_txt = clips_dir / "clips.txt"
     concat_txt.write_text("\n".join(f"file '{c.resolve()}'" for c in clip_paths), encoding="utf-8")
     raw_video = work_dir / "raw_video.mp4"
@@ -182,13 +199,6 @@ def build_video(
     )
 
     total_dur = max(8.0, sum(durations))
-    # Full-screen bottom-to-top scroll above the YouTube UI safe zone
-    band_h = 1520 if is_short else 920
-    band_y = 60 if is_short else 40
-    scroll_png = work_dir / "scroll_text.png"
-    total_scroll_h = _render_scrolling_text_png(full_text, w, band_h, scroll_png, is_short)
-    scroll_dist = max(1, total_scroll_h - band_h)
-
     cta_png = work_dir / "cta_card.png"
     cta_w, _ = _render_cta_card_png(lang, is_short, cta_png)
     cta_x = (w - cta_w) // 2
@@ -201,29 +211,25 @@ def build_video(
     _generate_pop_bell_sound(cta_sound)
 
     bgm = _pick_bgm()
-    # Subtle 18% dark scrim + full-screen bottom-to-top scroll + animated fade-in/out CTA card
-    video_filter = (
-        f"[0:v]drawbox=x=0:y=0:w={w}:h={h}:color=black@0.18:t=fill[bg];"
-        f"[1:v]format=rgba,crop={w}:{band_h}:0:'min({scroll_dist},t*{scroll_dist}/{total_dur:.3f})'[scr];"
-        f"[bg][scr]overlay=0:{band_y}[with_txt];"
-        f"[2:v]format=rgba,fade=t=in:st={cta_start:.2f}:d=0.6:alpha=1,fade=t=out:st={cta_fade_out:.2f}:d=0.6:alpha=1[cta];"
-        f"[with_txt][cta]overlay={cta_x}:{cta_y}:enable='between(t,{cta_start:.2f},{total_dur:.2f})'[vout]"
+    # Apply CTA overlay ONLY in the last 7.5s (fast!)
+    cta_filter = (
+        f"[1:v]format=rgba,fade=t=in:st={cta_start:.2f}:d=0.6:alpha=1,fade=t=out:st={cta_fade_out:.2f}:d=0.6:alpha=1[cta];"
+        f"[0:v][cta]overlay={cta_x}:{cta_y}:enable='between(t,{cta_start:.2f},{total_dur:.2f})'[vout]"
     )
 
     if bgm:
         cmd = [
             "ffmpeg", "-y",
             "-i", str(raw_video),
-            "-loop", "1", "-t", f"{total_dur:.3f}", "-i", str(scroll_png),
             "-loop", "1", "-t", f"{total_dur:.3f}", "-i", str(cta_png),
             "-i", str(narration_audio),
             "-stream_loop", "-1", "-i", str(bgm),
             "-i", str(cta_sound),
             "-filter_complex",
-            f"{video_filter};"
-            f"[4:a]volume={bgm_volume}[bgm];"
-            f"[5:a]adelay={cta_delay_ms}|{cta_delay_ms}[bell];"
-            f"[3:a][bgm][bell]amix=inputs=3:duration=first:dropout_transition=2[aout]",
+            f"{cta_filter};"
+            f"[3:a]volume={bgm_volume}[bgm];"
+            f"[4:a]adelay={cta_delay_ms}|{cta_delay_ms}[bell];"
+            f"[2:a][bgm][bell]amix=inputs=3:duration=first:dropout_transition=2[aout]",
             "-map", "[vout]", "-map", "[aout]",
             "-c:v", "libx264", "-preset", "veryfast", "-crf", "23",
             "-c:a", "aac", "-b:a", "192k", "-shortest", str(out_mp4)
@@ -232,17 +238,17 @@ def build_video(
         cmd = [
             "ffmpeg", "-y",
             "-i", str(raw_video),
-            "-loop", "1", "-t", f"{total_dur:.3f}", "-i", str(scroll_png),
             "-loop", "1", "-t", f"{total_dur:.3f}", "-i", str(cta_png),
             "-i", str(narration_audio),
             "-i", str(cta_sound),
             "-filter_complex",
-            f"{video_filter};"
-            f"[4:a]adelay={cta_delay_ms}|{cta_delay_ms}[bell];"
-            f"[3:a][bell]amix=inputs=2:duration=first:dropout_transition=2[aout]",
+            f"{cta_filter};"
+            f"[3:a]adelay={cta_delay_ms}|{cta_delay_ms}[bell];"
+            f"[2:a][bell]amix=inputs=2:duration=first:dropout_transition=2[aout]",
             "-map", "[vout]", "-map", "[aout]",
             "-c:v", "libx264", "-preset", "veryfast", "-crf", "23",
             "-c:a", "aac", "-b:a", "192k", "-shortest", str(out_mp4)
         ]
 
     subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    print(f"[VID] Render complete: {out_mp4}", flush=True)

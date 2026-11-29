@@ -1,6 +1,7 @@
 import json
 import os
 import re
+import time
 from pathlib import Path
 from google import genai
 from google.genai import types
@@ -95,15 +96,37 @@ STRICT RULES:
 }}
 {cta_instruction}
 """
-    resp = client.models.generate_content(
-        model="gemini-3.8-flash",
-        contents=prompt,
-        config=types.GenerateContentConfig(
-            temperature=0.85,
-            response_mime_type="application/json"
-        ),
-    )
-    data = _clean_json(resp.text)
-    if not data.get("scenes"):
-        raise ValueError("Gemini returned empty scenes list.")
-    return data
+
+    # Try gemini-3.8-flash up to 3 times first; fallback to 3.6-flash / 3.5-flash-lite only if unavailable
+    attempts = [
+        ("gemini-3.8-flash", 10),
+        ("gemini-3.8-flash", 15),
+        ("gemini-3.8-flash", 0),
+        ("gemini-3.6-flash", 10),
+        ("gemini-3.5-flash-lite", 0),
+    ]
+
+    last_err = None
+    for idx, (model_name, wait_sec) in enumerate(attempts, start=1):
+        try:
+            print(f"[STORY] Generating {mode} story with {model_name} (attempt {idx})...", flush=True)
+            resp = client.models.generate_content(
+                model=model_name,
+                contents=prompt,
+                config=types.GenerateContentConfig(
+                    temperature=0.85,
+                    response_mime_type="application/json"
+                ),
+            )
+            data = _clean_json(resp.text)
+            if not data.get("scenes"):
+                raise ValueError("Gemini returned empty scenes list.")
+            print(f"[STORY] Ready: {data['title']} ({len(data['scenes'])} scenes)", flush=True)
+            return data
+        except Exception as exc:
+            last_err = exc
+            print(f"[STORY] {model_name} attempt {idx} failed: {exc}", flush=True)
+            if wait_sec > 0:
+                time.sleep(wait_sec)
+
+    raise RuntimeError(f"Story generation failed across all fallback models: {last_err}")

@@ -19,6 +19,8 @@ def main():
     parser.add_argument("--language", default="")
     parser.add_argument("--chars", type=int, default=0)
     parser.add_argument("--gender", default="")
+    parser.add_argument("--publish-time", default="")
+    parser.add_argument("--generic", action="store_true")
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args()
 
@@ -39,7 +41,7 @@ def main():
     work_dir = Path("build") / args.mode
     work_dir.mkdir(parents=True, exist_ok=True)
 
-    story = generate_story(config, mode=args.mode)
+    story = generate_story(config, mode=args.mode, generic=args.generic)
     durations, narration_mp3, _ = synthesize_scenes(story["scenes"], config, work_dir)
     img_paths = generate_scene_images(story["scenes"], story.get("character_guide", ""), args.mode, work_dir)
 
@@ -55,7 +57,8 @@ def main():
     )
 
     if not args.dry_run:
-        pub_time = config.get("publish_time_ist_long", "20:00") if args.mode == "long" else config.get("publish_time_ist_short", "13:30")
+        default_pub = config.get("publish_time_ist_long", "20:00") if args.mode == "long" else config.get("publish_time_ist_short", "11:30")
+        pub_time = args.publish_time.strip() or default_pub
         upload_video(
             video_path=out_mp4,
             thumbnail_path=thumb_path if args.mode == "long" else None,

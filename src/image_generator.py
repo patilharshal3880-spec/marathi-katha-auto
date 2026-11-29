@@ -7,7 +7,6 @@ import requests
 from PIL import Image, ImageDraw, ImageFont, ImageOps
 
 
-HF_MODELS = []
 HEADERS = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36"}
 
 
@@ -40,70 +39,109 @@ def _fallback_scene_image(out_path: Path, width: int, height: int, seed_idx: int
     img.save(out_path, "JPEG", quality=92)
 
 
+def _try_pixabay(query: str, is_short: bool, out_path: Path) -> bool:
+    key = os.environ.get("PIXABAY_API_KEY", "").strip()
+    if not key:
+        return False
+    try:
+        orient = "vertical" if is_short else "horizontal"
+        resp = requests.get(
+            "https://pixabay.com/api/",
+            params={"key": key, "q": query[:95], "image_type": "photo", "orientation": orient, "per_page": 5, "safesearch": "true"},
+            timeout=20,
+        )
+        hits = resp.json().get("hits", [])
+        if hits:
+            img_url = hits[0].get("largeImageURL") or hits[0].get("webformatURL")
+            if img_url:
+                img_resp = requests.get(img_url, timeout=25)
+                if img_resp.status_code == 200 and len(img_resp.content) > 5000:
+                    out_path.write_bytes(img_resp.content)
+                    return True
+    except Exception as exc:
+        print(f"[IMG] Pixabay failed: {exc}", flush=True)
+    return False
+
+
+def _try_unsplash(query: str, is_short: bool, out_path: Path) -> bool:
+    key = os.environ.get("UNSPLASH_ACCESS_KEY", "").strip()
+    if not key:
+        return False
+    try:
+        orient = "portrait" if is_short else "landscape"
+        resp = requests.get(
+            "https://api.unsplash.com/search/photos",
+            headers={"Authorization": f"Client-ID {key}"},
+            params={"query": query[:95], "orientation": orient, "per_page": 5},
+            timeout=20,
+        )
+        results = resp.json().get("results", [])
+        if results:
+            img_url = results[0].get("urls", {}).get("regular")
+            if img_url:
+                img_resp = requests.get(img_url, timeout=25)
+                if img_resp.status_code == 200 and len(img_resp.content) > 5000:
+                    out_path.write_bytes(img_resp.content)
+                    return True
+    except Exception as exc:
+        print(f"[IMG] Unsplash failed: {exc}", flush=True)
+    return False
+
+
 def generate_scene_images(scenes: list, character_guide: str, mode: str, work_dir: Path) -> list[Path]:
     img_dir = work_dir / "images"
     img_dir.mkdir(parents=True, exist_ok=True)
-    hf_token = os.environ.get("HF_TOKEN", "")
+    is_short = (mode == "short")
+    width, height = (720, 1280) if is_short else (1280, 720)
 
-    width, height = (1280, 720) if mode == "long" else (720, 1280)
     paths = []
-    successful_ai_paths = []
+    successful_paths = []
 
     for idx, scene in enumerate(scenes, start=1):
         out_path = img_dir / f"scene_{idx:03d}.jpg"
         prompt = f"{scene['image_prompt']}. Characters: {character_guide}. Cinematic Indian storytelling art, warm emotional lighting, high detail, no text."
+        stock_q = scene.get("stock_query") or " ".join(scene["image_prompt"].split()[:5])
         saved = False
 
-        # 1. Hugging Face Inference
-        if hf_token:
-            for hf_url in HF_MODELS:
-                try:
-                    resp = requests.post(
-                        hf_url,
-                        headers={"Authorization": f"Bearer {hf_token}"},
-                        json={"inputs": prompt},
-                        timeout=60,
-                    )
-                    if resp.status_code == 200 and resp.headers.get("content-type", "").startswith("image"):
-                        out_path.write_bytes(resp.content)
-                        saved = True
-                        print(f"[IMG] HF generated scene {idx}")
-                        break
-                except Exception as exc:
-                    print(f"[IMG] HF scene {idx} failed: {exc}")
+        # 1. Pollinations.ai
+        for attempt in range(2):
+            try:
+                if idx > 1 or attempt > 0:
+                    time.sleep(3)
+                pol_url = (
+                    f"https://image.pollinations.ai/prompt/{quote(prompt)}"
+                    f"?width={width}&height={height}&model=flux&nologo=true&seed={idx * 23 + attempt}"
+                )
+                resp = requests.get(pol_url, headers=HEADERS, timeout=30)
+                if resp.status_code == 200 and resp.headers.get("content-type", "").startswith("image") and len(resp.content) > 5000:
+                    out_path.write_bytes(resp.content)
+                    saved = True
+                    print(f"[IMG] Pollinations generated scene {idx}", flush=True)
+                    break
+            except Exception as exc:
+                print(f"[IMG] Pollinations scene {idx} attempt {attempt+1} failed: {exc}", flush=True)
 
-        # 2. Pollinations.ai with 6s spacing & 4 retries
-        if not saved:
-            for attempt in range(2):
-                try:
-                    if idx > 1 or attempt > 0:
-                        time.sleep(3)
-                    pol_url = (
-                        f"https://image.pollinations.ai/prompt/{quote(prompt)}"
-                        f"?width={width}&height={height}&model=flux&nologo=true&seed={idx * 23 + attempt}"
-                    )
-                    resp = requests.get(pol_url, headers=HEADERS, timeout=30)
-                    if resp.status_code == 200 and resp.headers.get("content-type", "").startswith("image") and len(resp.content) > 5000:
-                        out_path.write_bytes(resp.content)
-                        saved = True
-                        print(f"[IMG] Pollinations generated scene {idx}")
-                        break
-                    print(f"[IMG] Pollinations scene {idx} attempt {attempt+1} status {resp.status_code}")
-                except Exception as exc:
-                    print(f"[IMG] Pollinations scene {idx} attempt {attempt+1} failed: {exc}")
+        # 2. Pixabay HD stock backup
+        if not saved and _try_pixabay(stock_q, is_short, out_path):
+            saved = True
+            print(f"[IMG] Pixabay fetched scene {idx} ({stock_q})", flush=True)
 
+        # 3. Unsplash HD stock backup
+        if not saved and _try_unsplash(stock_q, is_short, out_path):
+            saved = True
+            print(f"[IMG] Unsplash fetched scene {idx} ({stock_q})", flush=True)
+
+        # 4. Reuse previous real scene variation instead of blank gradient
         if saved:
-            successful_ai_paths.append(out_path)
-        elif successful_ai_paths:
-            # Reuse an existing real AI scene image with mirror/crop variation instead of a blank color box!
-            donor = successful_ai_paths[(idx - 1) % len(successful_ai_paths)]
+            successful_paths.append(out_path)
+        elif successful_paths:
+            donor = successful_paths[(idx - 1) % len(successful_paths)]
             img = Image.open(donor).convert("RGB")
             if idx % 2 == 0:
                 img = ImageOps.mirror(img)
             img.save(out_path, "JPEG", quality=92)
-            print(f"[IMG] Reused AI scene variation for scene {idx}")
+            print(f"[IMG] Reused real image variation for scene {idx}", flush=True)
         else:
-            print(f"[IMG] Using gradient fallback for scene {idx}")
             _fallback_scene_image(out_path, width, height, idx)
 
         paths.append(out_path)

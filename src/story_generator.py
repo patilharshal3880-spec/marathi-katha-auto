@@ -15,7 +15,7 @@ def _clean_json(text: str) -> dict:
     return json.loads(text)
 
 
-def generate_story(config: dict, mode: str = "long") -> dict:
+def generate_story(config: dict, mode: str = "long", generic: bool = False) -> dict:
     api_key = os.environ["GEMINI_API_KEY"]
     client = genai.Client(api_key=api_key)
 
@@ -41,7 +41,7 @@ def generate_story(config: dict, mode: str = "long") -> dict:
     approx_scenes = 28 if mode == "long" else 6
 
     synergy_block = ""
-    if mode == "short" and latest_long.get("title"):
+    if mode == "short" and not generic and latest_long.get("title"):
         synergy_block = f"""
 IMPORTANT — RELATED LONG VIDEO SYNERGY:
 Create this Short as an intense, curiosity-driven TEASER / PART of this ongoing Long Story on our channel so viewers who click the Related Video link get this exact full story:
@@ -51,23 +51,28 @@ Story Summary/Context: {latest_long.get("summary", "")}
 Pick a gripping turning point or suspenseful moment from this story and stop right before the big reveal!
 """
 
-    if mode == "short":
+    if mode == "short" and generic:
+        cta_instruction = f"""
+6. SUNDAY STANDALONE SHORT RULE (in {lang_label}):
+Tell a COMPLETE, self-contained, deeply touching 45-55 second moral story with a satisfying twist/moral at the end (NOT linked to any long video). End by asking viewers to Like and Subscribe for more heartfelt stories.
+"""
+    elif mode == "short":
         cta_instruction = f"""
 6. PSYCHOLOGICAL CTA IN LAST SCENE (in {lang_label}):
-End on a nail-biting cliffhanger, then naturally speak a compelling Call-To-Action that makes the viewer curious enough to click the link below (e.g. asking what happened next inside that room/letter, telling them to click the link below to hear the full story, and asking them to Like the video and Subscribe if the story touched their heart). Keep the wording fresh and natural in {lang_label}.
+End on a nail-biting cliffhanger, then naturally speak a compelling Call-To-Action that makes the viewer curious enough to click the link below to hear the full story, and invite them to Like and Subscribe if the story touched their heart.
 """
     else:
         cta_instruction = f"""
 6. LONG VIDEO ENGAGEMENT CTA (in {lang_label}):
-Start immediately with a 25-30 second suspense hook. End with a heartfelt moral takeaway and invite viewers to Like the video, share their thoughts in the comments, and Subscribe for more touching stories.
+Start immediately with a 25-30 second suspense hook. End with a heartfelt moral takeaway and invite viewers to Like, comment their thoughts, and Subscribe.
 """
 
     prompt = f"""
 You are a master emotional & moral storyteller for YouTube (style similar to 'Kahaniyan 2.O', clean family-friendly, deeply touching, with a strong emotional twist).
 Language: {lang_label}
-Mode: {"Long-form story (~12-18 minutes)" if mode == "long" else "YouTube Short (~45-55 seconds suspense teaser)"}
+Mode: {"Long-form story (~12-18 minutes)" if mode == "long" else ("Standalone complete YouTube Short (~45-55s)" if generic else "YouTube Short teaser (~45-55s)")}
 Target total narration length: approximately {target_chars} characters.
-Number of visual scenes: {approx_scenes} (each scene ~{scene_sec}s in long or ~8s in short so visuals change smoothly).
+Number of visual scenes: {approx_scenes} (each scene ~{scene_sec}s in long or ~8s in short).
 
 Avoid repeating these recent titles/plots: {json.dumps(used_titles, ensure_ascii=False)}
 Weekly winning themes/insights: {json.dumps(insights, ensure_ascii=False)}
@@ -77,7 +82,7 @@ Suggested theme pool: {json.dumps(config.get("story_themes", []), ensure_ascii=F
 STRICT RULES:
 1. Start immediately with a gripping SUSPENSE HOOK in scene 1 (NO "Namaskar mitranno" or generic greeting).
 2. Keep dialogue natural, emotional, and culturally grounded.
-3. For EVERY scene, write a highly specific English `image_prompt` depicting the EXACT moment, Indian setting, facial expression, and action (NO text/words in image_prompt) keeping the same character appearance from `character_guide`.
+3. For EVERY scene, provide `image_prompt` (detailed English cinematic prompt, NO text) AND `stock_query` (2-4 simple English keywords like "sad indian woman home", "rainy window night", "old man hospital" for stock photo backup).
 4. Return ONLY valid JSON with this exact schema:
 {{
   "title": "Compelling title in {lang_label} (max 90 chars)",
@@ -90,14 +95,14 @@ STRICT RULES:
     {{
       "scene_id": 1,
       "narration": "Narration text in {lang_label}",
-      "image_prompt": "Cinematic Indian storytelling illustration matching this exact scene, warm lighting, expressive faces, no text"
+      "image_prompt": "Cinematic Indian storytelling illustration matching this exact scene, warm lighting, expressive faces, no text",
+      "stock_query": "2-4 English keywords for stock photo"
     }}
   ]
 }}
 {cta_instruction}
 """
 
-    # Try gemini-3.8-flash up to 3 times first; fallback to 3.6-flash / 3.5-flash-lite only if unavailable
     attempts = [
         ("gemini-3.8-flash", 10),
         ("gemini-3.8-flash", 15),
@@ -113,10 +118,7 @@ STRICT RULES:
             resp = client.models.generate_content(
                 model=model_name,
                 contents=prompt,
-                config=types.GenerateContentConfig(
-                    temperature=0.85,
-                    response_mime_type="application/json"
-                ),
+                config=types.GenerateContentConfig(temperature=0.85, response_mime_type="application/json"),
             )
             data = _clean_json(resp.text)
             if not data.get("scenes"):

@@ -1,8 +1,10 @@
-name: Generate & Schedule Daily Short
+name: Generate & Schedule Shorts (Tue/Thu/Sat 2x + Sun Generic)
 
 on:
   schedule:
-    - cron: '0 4 * * *'  # 9:30 AM IST daily -> schedules for 1:30 PM IST
+    - cron: '30 0 * * 2,4,6'  # 6:00 AM IST Tue/Thu/Sat -> Short A (11:30 AM IST)
+    - cron: '30 2 * * 2,4,6'  # 8:00 AM IST Tue/Thu/Sat -> Short B (8:00 PM IST)
+    - cron: '30 2 * * 0'      # 8:00 AM IST Sunday -> Generic Short (7:30 PM IST)
   workflow_dispatch:
     inputs:
       language:
@@ -13,6 +15,10 @@ on:
         description: 'Voice (female / male)'
         required: false
         default: ''
+      generic:
+        description: 'Standalone Generic Short? (true / false)'
+        required: false
+        default: 'false'
 
 permissions:
   contents: write
@@ -35,11 +41,21 @@ jobs:
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
+          UNSPLASH_ACCESS_KEY: ${{ secrets.UNSPLASH_ACCESS_KEY }}
           YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
           YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
           YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
         run: |
-          python -u src/main.py --mode short --language "${{ github.event.inputs.language }}" --gender "${{ github.event.inputs.speaker_gender }}"
+          PUB_TIME="11:30"
+          GEN_FLAG=""
+          if [ "${{ github.event.schedule }}" = "30 2 * * 2,4,6" ]; then
+            PUB_TIME="20:00"
+          elif [ "${{ github.event.schedule }}" = "30 2 * * 0" ] || [ "${{ github.event.inputs.generic }}" = "true" ]; then
+            PUB_TIME="19:30"
+            GEN_FLAG="--generic"
+          fi
+          python -u src/main.py --mode short --publish-time "$PUB_TIME" $GEN_FLAG --language "${{ github.event.inputs.language }}" --gender "${{ github.event.inputs.speaker_gender }}"
       - name: Commit updated history.json
         run: |
           git config user.name "github-actions[bot]"

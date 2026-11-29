@@ -7,8 +7,8 @@ from PIL import Image, ImageDraw, ImageFont
 
 
 CTA_LABELS = {
-    "marathi": ("Like करा", "Subscribe", "संपूर्ण कथा ऐकण्यासाठी खालील लिंकवर क्लिक करा!", "कमेंटमध्ये तुमचे मत नक्की कळवा!"),
-    "hindi": ("Like करें", "Subscribe", "पूरी कहानी सुनने के लिए नीचे लिंक पर क्लिक करें!", "कमेंट में अपनी राय ज़रूर लिखें!"),
+    "marathi": ("लाईक करा", "सबस्क्राईब", "संपूर्ण कथा ऐकण्यासाठी खालील लिंकवर क्लिक करा!", "कमेंटमध्ये तुमचे मत नक्की कळवा!"),
+    "hindi": ("लाइक करें", "सब्सक्राइब", "पूरी कहानी सुनने के लिए नीचे लिंक पर क्लिक करें!", "कमेंट में अपनी राय ज़रूर लिखें!"),
     "english": ("Like", "Subscribe", "Click the link below to watch the full story!", "Share your thoughts in the comments!"),
 }
 
@@ -60,8 +60,8 @@ def _render_cta_card_png(lang: str, is_short: bool, out_png: Path) -> tuple[int,
     draw.rounded_rectangle([4, 4, w - 4, h - 4], radius=40, fill=(18, 12, 20, 232), outline=(255, 205, 86, 235), width=6)
 
     like_lbl, sub_lbl, short_sub, long_sub = CTA_LABELS.get(lang, CTA_LABELS["marathi"])
-    f_btn = _find_devanagari_font(42 if is_short else 38)
-    f_sub = _find_devanagari_font(36 if is_short else 34)
+    f_btn = _find_devanagari_font(40 if is_short else 36) if lang != "english" else ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 40 if is_short else 36)
+    f_sub = _find_devanagari_font(35 if is_short else 33) if lang != "english" else ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 35 if is_short else 33)
 
     bw = 350 if is_short else 330
     bh = 88 if is_short else 80

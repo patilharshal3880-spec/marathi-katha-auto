@@ -1,5 +1,6 @@
 import datetime
 import os
+import time
 from pathlib import Path
 from google.oauth2.credentials import Credentials
 from googleapiclient.discovery import build
@@ -57,11 +58,19 @@ def upload_video(
         },
     }
 
-    media = MediaFileUpload(str(video_path), chunksize=-1, resumable=True, mimetype="video/mp4")
+    media = MediaFileUpload(str(video_path), chunksize=8 * 1024 * 1024, resumable=True, mimetype="video/mp4")
     request = youtube.videos().insert(part="snippet,status", body=body, media_body=media)
     response = None
+    retries = 0
     while response is None:
-        _, response = request.next_chunk()
+        try:
+            _, response = request.next_chunk()
+        except Exception as exc:
+            retries += 1
+            if retries > 5:
+                raise
+            print(f"[YT] Upload chunk retry {retries}/5 after error: {exc}", flush=True)
+            time.sleep(5 * retries)
 
     video_id = response["id"]
     if thumbnail_path and thumbnail_path.exists() and not is_short:
@@ -70,5 +79,5 @@ def upload_video(
             media_body=MediaFileUpload(str(thumbnail_path), mimetype="image/jpeg")
         ).execute()
 
-    print(f"[YT] Uploaded & scheduled video ID: {video_id}")
+    print(f"[YT] Uploaded & scheduled video ID: {video_id}", flush=True)
     return video_id

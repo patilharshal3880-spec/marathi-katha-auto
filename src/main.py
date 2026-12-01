@@ -47,7 +47,7 @@ def main():
 
     thumb_path = work_dir / "thumbnail.jpg"
     if args.mode == "long":
-        generate_thumbnail(img_paths[0], story.get("thumbnail_text", story["title"]), thumb_path)
+        generate_thumbnail(img_paths[0], story.get("thumbnail_text", story["title"]), thumb_path, story.get("thumbnail_badge", ""))
 
     full_text = "\n\n".join(s["narration"].strip() for s in story["scenes"] if s.get("narration"))
     out_mp4 = work_dir / f"{args.mode}_final.mp4"

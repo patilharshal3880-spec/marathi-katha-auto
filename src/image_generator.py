@@ -101,6 +101,8 @@ def generate_scene_images(scenes: list, character_guide: str, mode: str, work_di
         out_path = img_dir / f"scene_{idx:03d}.jpg"
         prompt = f"{scene['image_prompt']}. Characters: {character_guide}. Cinematic Indian storytelling art, warm emotional lighting, high detail, no text."
         stock_q = scene.get("stock_query") or " ".join(scene["image_prompt"].split()[:5])
+        if "indian" not in stock_q.lower():
+            stock_q = f"indian {stock_q}".strip()
         saved = False
 
         # 1. Pollinations.ai
@@ -149,22 +151,46 @@ def generate_scene_images(scenes: list, character_guide: str, mode: str, work_di
     return paths
 
 
-def generate_thumbnail(base_image: Path, headline: str, out_path: Path):
+def _wrap_by_pixels(text: str, font: ImageFont.FreeTypeFont, max_w: int, draw: ImageDraw.ImageDraw) -> list[str]:
+    words = text.strip().split()
+    if not words:
+        return [""]
+    lines, cur = [], words[0]
+    for w in words[1:]:
+        cand = f"{cur} {w}"
+        if draw.textlength(cand, font=font) <= max_w:
+            cur = cand
+        else:
+            lines.append(cur)
+            cur = w
+    lines.append(cur)
+    return lines
+
+
+def generate_thumbnail(base_image: Path, headline: str, out_path: Path, badge_text: str = ""):
     img = Image.open(base_image).convert("RGBA").resize((1280, 720))
     overlay = Image.new("RGBA", (1280, 720), (0, 0, 0, 0))
     draw = ImageDraw.Draw(overlay)
-    for x in range(720):
-        alpha = int(210 * (1 - x / 720))
-        draw.line([(x, 0), (x, 720)], fill=(12, 8, 14, alpha))
+    for x in range(860):
+        alpha = int(225 * (1 - x / 860))
+        draw.line([(x, 0), (x, 720)], fill=(12, 8, 16, alpha))
     combined = Image.alpha_composite(img, overlay).convert("RGB")
     draw = ImageDraw.Draw(combined)
 
-    font = _find_font(68)
-    wrapped = textwrap.wrap(headline.strip(), width=14)[:3]
-    y = 190
+    y_cursor = 260
+    badge = (badge_text or "").strip()
+    if badge:
+        f_badge = _find_font(42)
+        bw = int(draw.textlength(badge, font=f_badge)) + 44
+        bh = 68
+        draw.rounded_rectangle([54, y_cursor - 92, 54 + bw, y_cursor - 92 + bh], radius=16, fill=(215, 28, 28))
+        draw.text((76, y_cursor - 84), badge, font=f_badge, fill=(255, 255, 255))
+
+    font = _find_font(72)
+    wrapped = _wrap_by_pixels(headline, font, 650, draw)[:3]
+    y = y_cursor
     for line in wrapped:
-        draw.text((64, y + 4), line, font=font, fill=(0, 0, 0))
-        draw.text((60, y), line, font=font, fill=(255, 224, 102))
-        y += 95
+        draw.text((54, y), line, font=font, fill=(255, 224, 90), stroke_width=5, stroke_fill=(0, 0, 0))
+        y += 96
 
     combined.save(out_path, "JPEG", quality=94)

@@ -1,7 +1,6 @@
 import os
 import random
 import subprocess
-import textwrap
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 
@@ -32,6 +31,22 @@ def _find_devanagari_font(size: int) -> ImageFont.FreeTypeFont:
         if os.path.exists(c):
             return ImageFont.truetype(c, size)
     return ImageFont.load_default()
+
+
+def _wrap_by_pixels(text: str, font: ImageFont.FreeTypeFont, max_w: int, draw: ImageDraw.ImageDraw) -> list[str]:
+    words = text.strip().split()
+    if not words:
+        return []
+    lines, cur = [], words[0]
+    for w in words[1:]:
+        cand = f"{cur} {w}"
+        if draw.textlength(cand, font=font) <= max_w:
+            cur = cand
+        else:
+            lines.append(cur)
+            cur = w
+    lines.append(cur)
+    return lines
 
 
 def _draw_thumb_icon(draw: ImageDraw.ImageDraw, cx: int, cy: int, color):
@@ -102,36 +117,75 @@ def _generate_pop_bell_sound(out_wav: Path):
     ], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
-def _render_scene_text_png(scene_text: str, width: int, band_h: int, out_png: Path, is_short: bool) -> int:
-    font_size = 64 if is_short else 56
+def _prepare_continuous_scroll(scene_texts: list[str], w: int, band_h: int, is_short: bool):
+    font_size = 72 if is_short else 68
+    margin_x = 60 if is_short else 80
+    max_text_w = w - (margin_x * 2)
     font = _find_devanagari_font(font_size)
-    wrap_chars = 23 if is_short else 44
+    line_h = int(font_size * 1.48)
+    para_gap = int(line_h * 0.70)
 
-    lines = textwrap.wrap(scene_text.strip(), width=wrap_chars) or [""]
-    line_h = int(font_size * 1.45)
-    # Compact per-scene PNG (fast to decode!) with top/bottom scroll padding
-    pad_top = int(band_h * 0.55)
-    pad_bot = int(band_h * 0.45)
-    total_h = pad_top + len(lines) * line_h + pad_bot
+    dummy = Image.new("RGBA", (10, 10))
+    dummy_draw = ImageDraw.Draw(dummy)
 
-    img = Image.new("RGBA", (width, total_h), (0, 0, 0, 0))
+    lead_in = int(band_h * 0.55)
+    y_cursor = lead_in
+    all_lines = []  # (global_y, line_text)
+    scene_spans = []  # (y_start, y_end)
+
+    for s_text in scene_texts:
+        y_start = y_cursor
+        lines = _wrap_by_pixels(s_text, font, max_text_w, dummy_draw)
+        for line in lines:
+            all_lines.append((y_cursor, line))
+            y_cursor += line_h
+        if lines:
+            y_cursor += para_gap
+        scene_spans.append((y_start, y_cursor))
+
+    viewports = []
+    prev_vp = 0
+    for idx, (_, y_end) in enumerate(scene_spans):
+        if idx == len(scene_spans) - 1:
+            target_vp = max(prev_vp + 1, y_end - int(band_h * 0.65))
+        else:
+            target_vp = max(prev_vp + 1, y_end - int(band_h * 0.45))
+        viewports.append((prev_vp, target_vp))
+        prev_vp = target_vp
+
+    return font, line_h, all_lines, viewports
+
+
+def _render_scene_slice_png(
+    all_lines: list[tuple[int, str]],
+    vp_start: int,
+    vp_end: int,
+    w: int,
+    band_h: int,
+    font: ImageFont.FreeTypeFont,
+    line_h: int,
+    out_png: Path,
+) -> int:
+    slice_h = max(band_h + 2, (vp_end - vp_start) + band_h)
+    img = Image.new("RGBA", (w, slice_h), (0, 0, 0, 0))
     draw = ImageDraw.Draw(img)
 
-    y = pad_top
-    for line in lines:
-        draw.text(
-            (width // 2, y),
-            line,
-            font=font,
-            fill=(255, 255, 255, 255),
-            stroke_width=5,
-            stroke_fill=(0, 0, 0, 235),
-            anchor="ma",
-        )
-        y += line_h
+    y_min = vp_start - line_h
+    y_max = vp_start + slice_h + line_h
+    for gy, line in all_lines:
+        if y_min <= gy <= y_max:
+            draw.text(
+                (w // 2, gy - vp_start),
+                line,
+                font=font,
+                fill=(255, 255, 255, 255),
+                stroke_width=5,
+                stroke_fill=(0, 0, 0, 240),
+                anchor="ma",
+            )
 
     img.save(out_png, "PNG")
-    return total_h
+    return vp_end - vp_start
 
 
 def build_video(
@@ -151,21 +205,22 @@ def build_video(
     is_short = (mode == "short")
     w, h = (1080, 1920) if is_short else (1920, 1080)
     fps = 24
-    band_h = 1480 if is_short else 900
-    band_y = 70 if is_short else 45
+    band_h = 1580 if is_short else 980
+    band_y = 140 if is_short else 50
 
     scene_texts = [t.strip() for t in full_text.split("\n\n") if t.strip()]
     while len(scene_texts) < len(image_paths):
         scene_texts.append("")
 
-    print(f"[VID] Rendering {len(image_paths)} clips with synced per-scene Devanagari scroll...", flush=True)
+    font, line_h, all_lines, viewports = _prepare_continuous_scroll(scene_texts, w, band_h, is_short)
+
+    print(f"[VID] Rendering {len(image_paths)} clips with zero-gap full-screen Devanagari scroll...", flush=True)
     clip_paths = []
 
-    for idx, (img_path, dur, s_text) in enumerate(zip(image_paths, durations, scene_texts), start=1):
+    for idx, (img_path, dur, (vp_start, vp_end)) in enumerate(zip(image_paths, durations, viewports), start=1):
         clip_out = clips_dir / f"clip_{idx:03d}.mp4"
         txt_png = clips_dir / f"txt_{idx:03d}.png"
-        total_txt_h = _render_scene_text_png(s_text, w, band_h, txt_png, is_short)
-        scroll_dist = max(1, total_txt_h - band_h)
+        scroll_dist = max(1, _render_scene_slice_png(all_lines, vp_start, vp_end, w, band_h, font, line_h, txt_png))
         safe_dur = max(0.5, dur)
 
         sw, sh = int(w * 1.12), int(h * 1.12)
@@ -173,7 +228,7 @@ def build_video(
             f"[0:v]scale={sw}:{sh}:force_original_aspect_ratio=increase,"
             f"crop={sw}:{sh},"
             f"crop={w}:{h}:'(iw-{w})*min(1,t/{safe_dur:.3f})':'(ih-{h})/2',"
-            f"drawbox=x=0:y=0:w={w}:h={h}:color=black@0.20:t=fill[bg];"
+            f"drawbox=x=0:y=0:w={w}:h={h}:color=black@0.38:t=fill[bg];"
             f"[1:v]format=rgba,crop={w}:{band_h}:0:'min({scroll_dist},t*{scroll_dist}/{safe_dur:.3f})'[scr];"
             f"[bg][scr]overlay=0:{band_y},fps={fps},format=yuv420p[vout]"
         )
@@ -211,7 +266,6 @@ def build_video(
     _generate_pop_bell_sound(cta_sound)
 
     bgm = _pick_bgm()
-    # Apply CTA overlay ONLY in the last 7.5s (fast!)
     cta_filter = (
         f"[1:v]format=rgba,fade=t=in:st={cta_start:.2f}:d=0.6:alpha=1,fade=t=out:st={cta_fade_out:.2f}:d=0.6:alpha=1[cta];"
         f"[0:v][cta]overlay={cta_x}:{cta_y}:enable='between(t,{cta_start:.2f},{total_dur:.2f})'[vout]"
@@ -251,4 +305,4 @@ def build_video(
         ]
 
     subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    print(f"[VID] Render complete: {out_mp4}", flush=True)
+    print(f"[VID] Built final video: {out_mp4}", flush=True)

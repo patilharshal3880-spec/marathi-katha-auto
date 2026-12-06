@@ -1,5 +1,34 @@
 {
-  "top_themes": [],
-  "recommended_hooks": [],
-  "last_updated": ""
+  "top_themes": [
+    {
+      "theme": "Hidden Family Secret in Belongings (जुन्या ट्रंकेतील / कपाटातील गुप्त सत्य)",
+      "reason": "Top performers involve discovering emotional secrets in everyday personal items like sister's trunk or mother-in-law's cupboard (1,709 and 1,378 views, highest engagement)."
+    },
+    {
+      "theme": "Arrogant Person Humiliated by Smart/Deserving Individual (अहंकारी व्यक्तीचा माज उतरवणारी कथा)",
+      "reason": "Videos where an arrogant girl insults a professional/engineer generated strong viewership (1,066 views)."
+    },
+    {
+      "theme": "Father-Son Sacrifices and Late Regret (बाप-लेकाचे नाते आणि पश्चाताप)",
+      "reason": "Themes highlighting generational emotional guilt, father's sacrifice, and regret perform consistently well (1,008 views, 10 likes)."
+    }
+  ],
+  "recommended_hooks": [
+    {
+      "hook_style": "Shocking Hidden Object Reveal",
+      "template": "[नातेवाईक] च्या जुन्या [वस्तू]मध्ये सापडलं असं काही, ज्याने सगळ्यांची झोप उडवली!",
+      "example": "आईच्या जुन्या साडीत गुंडाळलेलं ते पत्र, ज्याने कोट्यधीश मुलाला गुडघ्यावर आणलं!"
+    },
+    {
+      "hook_style": "Arrogant Insult Followed by Instant Reversal",
+      "template": "श्रीमंतीच्या माजात [कृती/अपमान केला], पण [व्यक्ती]च्या एका उत्तराने गर्व धुळीस मिळवला!",
+      "example": "श्रीमंत सुनेने फेकला सासूच्या हातचा डबा, पण उघडताच सत्य समोर आलं!"
+    },
+    {
+      "hook_style": "Emotional Betrayal & Regret",
+      "template": "[नातेवाईक]ला घरातून हाकलून दिलं, पण शेवटच्या क्षणी असं सत्य कळलं की पायाखालची जमीन सरकली!",
+      "example": "गरीब बापाला घराबाहेर काढलं, पण बँकेच्या एका फोनने डोळे उघडले!"
+    }
+  ],
+  "last_updated": "2026-12-06T17:16:43.835816"
 }

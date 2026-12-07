@@ -1,10 +1,9 @@
-name: Generate & Schedule Shorts (Tue/Thu/Sat 2x + Sun Generic)
+name: Generate & Schedule Daily 2 Related Shorts (5:30 AM & 6:00 AM IST)
 
 on:
   schedule:
-    - cron: '30 0 * * 2,4,6'  # 6:00 AM IST Tue/Thu/Sat -> Short A (11:30 AM IST)
-    - cron: '30 2 * * 2,4,6'  # 8:00 AM IST Tue/Thu/Sat -> Short B (8:00 PM IST)
-    - cron: '30 2 * * 0'      # 8:00 AM IST Sunday -> Generic Short (7:30 PM IST)
+    - cron: '0 0 * * *'   # 5:30 AM IST daily -> Short A (11:30 AM IST) from previous night's Long story
+    - cron: '30 0 * * *'  # 6:00 AM IST daily -> Short B (8:00 PM IST) from previous night's Long story
   workflow_dispatch:
     inputs:
       language:
@@ -49,9 +48,10 @@ jobs:
         run: |
           PUB_TIME="11:30"
           GEN_FLAG=""
-          if [ "${{ github.event.schedule }}" = "30 2 * * 2,4,6" ]; then
+          if [ "${{ github.event.schedule }}" = "30 0 * * *" ]; then
             PUB_TIME="20:00"
-          elif [ "${{ github.event.schedule }}" = "30 2 * * 0" ] || [ "${{ github.event.inputs.generic }}" = "true" ]; then
+          fi
+          if [ "${{ github.event.inputs.generic }}" = "true" ]; then
             PUB_TIME="19:30"
             GEN_FLAG="--generic"
           fi

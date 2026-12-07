@@ -1,8 +1,8 @@
-name: Generate & Schedule Long Story (Mon/Wed/Fri)
+name: Generate & Schedule Daily Long Story (7:30 AM IST)
 
 on:
   schedule:
-    - cron: '30 0 * * 1,3,5'  # 6:00 AM IST Mon/Wed/Fri -> schedules for 8:00 PM IST same day
+    - cron: '0 2 * * *'  # 7:30 AM IST daily -> runs AFTER Shorts, schedules Long for 8:00 PM IST same day
   workflow_dispatch:
     inputs:
       language:

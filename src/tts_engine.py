@@ -60,7 +60,7 @@ def _gemini_tts_chunk(text: str, voice_name: str, out_wav: Path, retries: int = 
 
 
 async def _edge_tts_async(text: str, voice: str, out_mp3: Path):
-    communicate = edge_tts.Communicate(text, voice, rate="-4%")
+    communicate = edge_tts.Communicate(text, voice, rate="+2%")
     await communicate.save(str(out_mp3))
 
 

@@ -1,5 +1,34 @@
 {
-  "top_themes": [],
-  "recommended_hooks": [],
-  "last_updated": ""
+  "top_themes": [
+    {
+      "theme": "High-Stakes Modern Mystery / Financial Thriller",
+      "reason": "Titles featuring large financial stakes and tech elements (e.g., '७५ कोटी गायब आणि कुलूपबंद सर्व्हर रूम!') massively outperformed all other videos, generating 764 and 460 views."
+    },
+    {
+      "theme": "Ancestral Secrets & Basements / Heists",
+      "reason": "Family/ancestral mysteries involving thefts, basements, and old secrets ('५० तोळ्यांचा हार चोरीला', 'वाड्याच्या तळघरात २५ वर्षांचं भयंकर गुपित') consistently drew 260–287 views."
+    },
+    {
+      "theme": "Curiosity-Driven Relationship Dramas with Time Gaps",
+      "reason": "Emotional thrillers or dramas centered on long-lost secrets or letters after a time lapse ('५ वर्षांनंतर ते खोटं पत्र समोर आलं आणि...') achieved high engagement and 293 views."
+    }
+  ],
+  "recommended_hooks": [
+    {
+      "hook_style": "High Number / Specific Shock Anchor",
+      "example": "७५ कोटी गायब आणि... / ५० तोळ्यांचा हार चोरीला...",
+      "why_it_works": "Anchoring the hook with a specific large number or value immediately establishes high stakes and grabs attention within the first second."
+    },
+    {
+      "hook_style": "Incomplete Cliffhanger with 'पण... आणि...' (Contrast / Reveal)",
+      "example": "भर पूजेत हार चोरीला, पण तळघरातील पेटी उघडताच...",
+      "why_it_works": "Sets up a dramatic premise followed by a shocking turn of events, forcing viewers to stay to find out the resolution."
+    },
+    {
+      "hook_style": "Unsolved Time-Gap Mystery (XX Years Old Secret)",
+      "example": "२५ वर्षांनंतर ते भयंकर गुपित उघडकीस आलं आणि...",
+      "why_it_works": "Time markers like '२५ वर्षांचं गुपित' evoke deep curiosity and intrigue about long-hidden betrayals or supernatural/crime elements."
+    }
+  ],
+  "last_updated": "2026-12-13T17:33:21.105644"
 }

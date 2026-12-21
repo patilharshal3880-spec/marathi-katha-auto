@@ -1,0 +1,489 @@
+<!DOCTYPE html>
+<html lang="mr">
+<head>
+  <meta charset="UTF-8" />
+  <title>Bhorghat 2D 1080x1920 Stage</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+Devanagari:wght@600;800;900&display=swap');
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 1080px;
+      height: 1920px;
+      overflow: hidden;
+      background: #080d18;
+      font-family: 'Noto Sans Devanagari', 'Noto Sans', sans-serif;
+      color: #f8fafc;
+    }
+
+    #stage {
+      position: relative;
+      width: 1080px;
+      height: 1920px;
+      overflow: hidden;
+      background: #080d18;
+    }
+
+    #bgSvg {
+      position: absolute;
+      inset: 0;
+      width: 1080px;
+      height: 1920px;
+      display: block;
+    }
+
+    /* Top Progress Bar */
+    .topbar {
+      position: absolute;
+      top: 44px;
+      left: 56px;
+      right: 56px;
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+      gap: 12px;
+      z-index: 20;
+    }
+    .bar {
+      height: 9px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.2);
+      overflow: hidden;
+    }
+    .bar span {
+      display: block;
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #f59e0b, #fde047);
+      border-radius: 999px;
+    }
+
+    /* Title Header */
+    .heading {
+      position: absolute;
+      top: 120px;
+      left: 56px;
+      right: 56px;
+      text-align: center;
+      z-index: 20;
+      text-shadow: 0 12px 36px rgba(0,0,0,0.75);
+    }
+    .kicker {
+      font-size: 54px;
+      font-weight: 800;
+      color: #e2e8f0;
+      line-height: 1.28;
+    }
+    .headline {
+      font-size: 92px;
+      font-weight: 900;
+      color: #facc15;
+      line-height: 1.18;
+      margin-top: 8px;
+      letter-spacing: -0.015em;
+    }
+
+    /* Word-highlighted Subtitle Box */
+    .subtitle-wrap {
+      position: absolute;
+      bottom: 120px;
+      left: 56px;
+      right: 56px;
+      text-align: center;
+      z-index: 25;
+    }
+    .subtitle-pill {
+      display: inline-block;
+      max-width: 968px;
+      padding: 24px 36px;
+      border-radius: 32px;
+      background: rgba(8, 13, 24, 0.8);
+      border: 2px solid rgba(255, 255, 255, 0.16);
+      box-shadow: 0 18px 60px rgba(0,0,0,0.55);
+      font-size: 46px;
+      font-weight: 800;
+      line-height: 1.48;
+    }
+    .w {
+      display: inline-block;
+      margin: 0 6px;
+      padding: 2px 12px;
+      border-radius: 14px;
+      color: rgba(255,255,255,0.72);
+    }
+    .w.done { color: #ffffff; }
+    .w.active {
+      color: #090d16;
+      background: #facc15;
+      transform: scale(1.06);
+      box-shadow: 0 6px 20px rgba(250, 204, 21, 0.45);
+    }
+
+    /* Watermark pill */
+    .wm {
+      position: absolute;
+      top: 72px;
+      right: 56px;
+      font-size: 26px;
+      font-weight: 800;
+      color: rgba(250, 204, 21, 0.9);
+      background: rgba(15, 23, 42, 0.72);
+      border: 1.5px solid rgba(250, 204, 21, 0.4);
+      padding: 8px 22px;
+      border-radius: 999px;
+      z-index: 20;
+    }
+  </style>
+</head>
+<body>
+  <div id="stage">
+    <svg id="bgSvg" viewBox="0 0 1080 1920" preserveAspectRatio="xMidYMid slice"></svg>
+    <div class="topbar" id="topbar"></div>
+    <div class="wm">TRIAL • 2D EXPLAINER</div>
+    <div class="heading" id="heading">
+      <div class="kicker" id="kicker"></div>
+      <div class="headline" id="headline"></div>
+    </div>
+    <div class="subtitle-wrap">
+      <div class="subtitle-pill" id="subtitlePill"></div>
+    </div>
+  </div>
+
+  <script>
+    const MANIFEST = __MANIFEST_JSON__;
+    const topbar = document.getElementById('topbar');
+    const bgSvg = document.getElementById('bgSvg');
+    const kickerEl = document.getElementById('kicker');
+    const headlineEl = document.getElementById('headline');
+    const headingEl = document.getElementById('heading');
+    const subtitlePill = document.getElementById('subtitlePill');
+
+    topbar.innerHTML = MANIFEST.scenes.map((_, i) => `<div class="bar"><span id="bar-${i}"></span></div>`).join('');
+
+    function clamp01(v) { return Math.max(0, Math.min(1, v)); }
+    function easeOutCubic(t) { return 1 - Math.pow(1 - clamp01(t), 3); }
+
+    function drawSceneSVG(sceneId, p, t) {
+      // Scale coordinates smoothly into crisp 1080x1920 vector art
+      if (sceneId === 1) {
+        const slide = easeOutCubic(p * 1.45);
+        const engX = -460 + slide * 440;
+        const coupled = p >= 0.62;
+        const flash = coupled ? Math.max(0, 1 - (p - 0.62) * 4.5) : 0;
+        let rain = '';
+        for (let i = 0; i < 36; i++) {
+          const rx = ((i * 37) + t * 180) % 1160 - 40;
+          const ry = ((i * 91) + t * 1100) % 1980 - 60;
+          rain += `<line x1="${rx}" y1="${ry}" x2="${rx - 22}" y2="${ry + 68}" stroke="rgba(186,230,253,0.28)" stroke-width="3" stroke-linecap="round"/>`;
+        }
+        return `
+          <defs>
+            <linearGradient id="s1sky" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#0a1224"/>
+              <stop offset="60%" stop-color="#1b2b4a"/>
+              <stop offset="100%" stop-color="#0b1322"/>
+            </linearGradient>
+            <linearGradient id="s1eng" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#fbbf24"/>
+              <stop offset="100%" stop-color="#d97706"/>
+            </linearGradient>
+          </defs>
+          <rect width="1080" height="1920" fill="url(#s1sky)"/>
+          <polygon points="-20,1240 220,660 540,1080 860,600 1120,1240" fill="#132038"/>
+          <polygon points="280,1280 650,820 1020,1280" fill="#0f1b30"/>
+          ${rain}
+          <line x1="0" y1="880" x2="1080" y2="880" stroke="#475569" stroke-width="4"/>
+          <line x1="210" y1="880" x2="210" y2="1290" stroke="#334155" stroke-width="10"/>
+          <line x1="830" y1="880" x2="830" y2="1290" stroke="#334155" stroke-width="10"/>
+          <rect x="0" y="1280" width="1080" height="640" fill="#0a101d"/>
+          <rect x="0" y="1280" width="1080" height="36" fill="#334155"/>
+          <line x1="0" y1="1298" x2="1080" y2="1298" stroke="#cbd5e1" stroke-width="8"/>
+          <!-- Coach -->
+          <g transform="translate(650, 998)">
+            <rect width="480" height="248" rx="18" fill="#7f1d1d" stroke="#fca5a5" stroke-width="3"/>
+            <rect y="58" width="480" height="80" fill="#fef3c7" opacity="0.92"/>
+            <rect x="40" y="74" width="76" height="48" rx="6" fill="#1e293b"/>
+            <rect x="150" y="74" width="76" height="48" rx="6" fill="#1e293b"/>
+            <rect x="260" y="74" width="76" height="48" rx="6" fill="#1e293b"/>
+            <rect x="370" y="74" width="76" height="48" rx="6" fill="#1e293b"/>
+            <rect x="-34" y="192" width="34" height="20" rx="6" fill="#94a3b8"/>
+            <circle cx="92" cy="258" r="30" fill="#0f172a" stroke="#64748b" stroke-width="9"/>
+            <circle cx="345" cy="258" r="30" fill="#0f172a" stroke="#64748b" stroke-width="9"/>
+          </g>
+          <!-- Yellow Banker Engine -->
+          <g transform="translate(${engX}, 972)">
+            <polyline points="140,0 185,-68 245,-68 290,0" fill="none" stroke="#94a3b8" stroke-width="7"/>
+            <line x1="152" y1="-78" x2="278" y2="-78" stroke="#e2e8f0" stroke-width="8"/>
+            <rect x="30" y="0" width="555" height="270" rx="22" fill="url(#s1eng)" stroke="#fde047" stroke-width="4"/>
+            <rect x="30" y="176" width="555" height="54" fill="#92400e"/>
+            <rect x="400" y="42" width="132" height="84" rx="12" fill="#0f172a"/>
+            <rect x="90" y="54" width="84" height="66" rx="8" fill="#78350f"/>
+            <rect x="210" y="54" width="84" height="66" rx="8" fill="#78350f"/>
+            <circle cx="562" cy="144" r="18" fill="#fef08a"/>
+            <polygon points="580,144 790,104 790,186" fill="#fef08a" opacity="0.22"/>
+            <rect x="585" y="214" width="46" height="20" rx="6" fill="#cbd5e1"/>
+            <circle cx="144" cy="284" r="32" fill="#0f172a" stroke="#94a3b8" stroke-width="9"/>
+            <circle cx="270" cy="284" r="32" fill="#0f172a" stroke="#94a3b8" stroke-width="9"/>
+            <circle cx="436" cy="284" r="32" fill="#0f172a" stroke="#94a3b8" stroke-width="9"/>
+            <text x="306" y="216" text-anchor="middle" fill="#fff" font-size="36" font-weight="900">बँकर इंजिन</text>
+          </g>
+          ${flash > 0 ? `
+            <circle cx="622" cy="1194" r="${36 + (1 - flash) * 90}" fill="#facc15" opacity="${flash * 0.72}"/>
+            <g transform="translate(540, 860)" opacity="${flash}">
+              <rect x="-190" y="-44" width="380" height="84" rx="42" fill="#0f172a" stroke="#facc15" stroke-width="4"/>
+              <text x="0" y="14" text-anchor="middle" fill="#facc15" font-size="40" font-weight="900">✓ इंजिन जोडलं गेलं!</text>
+            </g>
+          ` : `
+            <g transform="translate(320, 860)">
+              <rect x="-170" y="-40" width="340" height="76" rx="38" fill="#0f172a" stroke="#38bdf8" stroke-width="4"/>
+              <text x="0" y="14" text-anchor="middle" fill="#38bdf8" font-size="36" font-weight="900">कर्जत स्टेशन</text>
+            </g>
+          `}
+        `;
+      }
+
+      if (sceneId === 2) {
+        const d = easeOutCubic(p * 1.35);
+        const tr = easeOutCubic(p * 1.1);
+        const tx = 130 + tr * 700;
+        const ty = 1305 - tr * 425;
+        return `
+          <defs>
+            <linearGradient id="s2sky" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#072133"/>
+              <stop offset="100%" stop-color="#0a1220"/>
+            </linearGradient>
+            <linearGradient id="s2hill" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#15803d"/>
+              <stop offset="100%" stop-color="#052e16"/>
+            </linearGradient>
+          </defs>
+          <rect width="1080" height="1920" fill="url(#s2sky)"/>
+          <path d="M 0,1395 L 1080,740 L 1080,1920 L 0,1920 Z" fill="url(#s2hill)" opacity="0.9"/>
+          <line x1="60" y1="1360" x2="1050" y2="758" stroke="#f8fafc" stroke-width="11" stroke-dasharray="28 18"/>
+          <line x1="190" y1="1275" x2="${190 + 660 * d}" y2="1275" stroke="#38bdf8" stroke-width="10"/>
+          <line x1="850" y1="1275" x2="850" y2="${1275 - 400 * clamp01((d - 0.35) / 0.65)}" stroke="#facc15" stroke-width="12"/>
+          ${d > 0.38 ? `
+            <g transform="translate(520, 1360)">
+              <rect x="-175" y="-42" width="350" height="84" rx="22" fill="#0f172a" stroke="#38bdf8" stroke-width="4"/>
+              <text x="0" y="14" text-anchor="middle" fill="#38bdf8" font-size="40" font-weight="900">३७ मीटर आडवं</text>
+            </g>
+          ` : ''}
+          ${d > 0.7 ? `
+            <g transform="translate(830, 1065)">
+              <rect x="-145" y="-42" width="290" height="84" rx="22" fill="#0f172a" stroke="#facc15" stroke-width="4"/>
+              <text x="0" y="14" text-anchor="middle" fill="#facc15" font-size="40" font-weight="900">१ मीटर उंच</text>
+            </g>
+          ` : ''}
+          <g transform="translate(335, 675)" opacity="${clamp01(p * 2.4)}">
+            <rect x="-195" y="-76" width="390" height="152" rx="34" fill="rgba(15,23,42,0.9)" stroke="#facc15" stroke-width="5"/>
+            <text x="0" y="-12" text-anchor="middle" fill="#94a3b8" font-size="32" font-weight="700">बोरघाटाचा चढ</text>
+            <text x="0" y="54" text-anchor="middle" fill="#facc15" font-size="68" font-weight="900">1 : 37</text>
+          </g>
+          <g transform="translate(${tx}, ${ty}) rotate(-31)">
+            <rect x="-96" y="-56" width="192" height="56" rx="12" fill="#2563eb" stroke="#bae6fd" stroke-width="3"/>
+            <rect x="-305" y="-50" width="190" height="50" rx="10" fill="#b91c1c"/>
+            <circle cx="-54" cy="6" r="13" fill="#0f172a"/>
+            <circle cx="54" cy="6" r="13" fill="#0f172a"/>
+          </g>
+        `;
+      }
+
+      if (sceneId === 3) {
+        const floors = Math.min(5, Math.floor(p * 6.5) + 1);
+        let bld = '';
+        for (let f = 0; f < floors; f++) {
+          const fy = 1350 - (f + 1) * 96;
+          bld += `
+            <rect x="720" y="${fy}" width="234" height="90" rx="6" fill="${f % 2 === 0 ? '#cbd5e1' : '#e2e8f0'}" stroke="#334155" stroke-width="4"/>
+            <rect x="750" y="${fy + 22}" width="44" height="44" rx="5" fill="#0f172a"/>
+            <rect x="815" y="${fy + 22}" width="44" height="44" rx="5" fill="#0f172a"/>
+            <rect x="880" y="${fy + 22}" width="44" height="44" rx="5" fill="#0f172a"/>
+            <text x="698" y="${fy + 58}" text-anchor="end" fill="#facc15" font-size="36" font-weight="900">${f + 1}</text>
+          `;
+        }
+        const hb = easeOutCubic(p * 1.35);
+        return `
+          <rect width="1080" height="1920" fill="#0c1524"/>
+          <rect x="0" y="1350" width="1080" height="570" fill="#070d17"/>
+          <path d="M 60,1350 L 666,870 L 666,1350 Z" fill="#1e293b" stroke="#475569" stroke-width="4"/>
+          <line x1="60" y1="1350" x2="675" y2="862" stroke="#e2e8f0" stroke-width="11"/>
+          <g transform="translate(88, 1272) rotate(-38)">
+            <rect width="156" height="54" rx="8" fill="#b91c1c"/>
+            <text x="78" y="40" text-anchor="middle" fill="#facc15" font-size="34" font-weight="900">X</text>
+          </g>
+          <g transform="translate(242, 1150) rotate(-38)"><rect width="156" height="54" rx="8" fill="#991b1b"/></g>
+          <g transform="translate(396, 1028) rotate(-38)"><rect width="156" height="54" rx="8" fill="#991b1b"/></g>
+          <g transform="translate(546, 910) rotate(-38)"><rect y="-6" width="152" height="60" rx="12" fill="#38bdf8" stroke="#e0f2fe" stroke-width="3"/></g>
+          ${bld}
+          <line x1="645" y1="870" x2="985" y2="870" stroke="#facc15" stroke-width="5" stroke-dasharray="14 14" opacity="${hb}"/>
+          <line x1="992" y1="1350" x2="992" y2="${1350 - 480 * hb}" stroke="#facc15" stroke-width="9"/>
+          <g transform="translate(410, 668)">
+            <rect x="-265" y="-58" width="530" height="116" rx="30" fill="#0f172a" stroke="#facc15" stroke-width="5"/>
+            <text x="0" y="-8" text-anchor="middle" fill="#e2e8f0" font-size="32" font-weight="700">अर्धा किमी लांब ट्रेन =</text>
+            <text x="0" y="40" text-anchor="middle" fill="#facc15" font-size="44" font-weight="900">अंदाजे १५ मीटर उंची!</text>
+          </g>
+        `;
+      }
+
+      if (sceneId === 4) {
+        const snap = p >= 0.56;
+        const slide = snap ? (p - 0.56) * 580 : 0;
+        const stress = Math.min(100, Math.round(p * 160));
+        const shake = (!snap && p > 0.22) ? Math.sin(t * 42) * 10 : 0;
+        return `
+          <rect width="1080" height="1920" fill="#140e1f"/>
+          <g transform="translate(135, 620)">
+            <text x="0" y="-26" fill="${snap ? '#f87171' : '#facc15'}" font-size="40" font-weight="900">कपलरवरील ताण: ${snap ? 'ओव्हरलोड!' : stress + '%'}</text>
+            <rect width="810" height="46" rx="23" fill="#1f2937" stroke="#475569" stroke-width="4"/>
+            <rect width="${Math.min(810, (stress / 100) * 810)}" height="46" rx="23" fill="${stress > 70 || snap ? '#ef4444' : '#f59e0b'}"/>
+          </g>
+          <line x1="0" y1="1305" x2="1080" y2="1305" stroke="#94a3b8" stroke-width="10"/>
+          <g transform="translate(${30 + shake}, 990)">
+            <rect width="414" height="270" rx="24" fill="#2563eb" stroke="#93c5fd" stroke-width="4"/>
+            <text x="207" y="150" text-anchor="middle" fill="#fff" font-size="42" font-weight="900">पुढचं इंजिन</text>
+            <rect x="414" y="174" width="84" height="32" rx="8" fill="${snap ? '#ef4444' : '#94a3b8'}"/>
+            <circle cx="114" cy="285" r="32" fill="#0f172a" stroke="#94a3b8" stroke-width="9"/>
+            <circle cx="315" cy="285" r="32" fill="#0f172a" stroke="#94a3b8" stroke-width="9"/>
+          </g>
+          <g transform="translate(${618 + slide}, 1005)">
+            <rect x="-72" y="160" width="72" height="32" rx="8" fill="${snap ? '#ef4444' : '#94a3b8'}"/>
+            <rect width="450" height="255" rx="20" fill="#991b1b" stroke="#fca5a5" stroke-width="4"/>
+            <text x="216" y="144" text-anchor="middle" fill="#fef3c7" font-size="42" font-weight="900">मागचे डबे</text>
+            <circle cx="108" cy="270" r="32" fill="#0f172a" stroke="#94a3b8" stroke-width="9"/>
+            <circle cx="330" cy="270" r="32" fill="#0f172a" stroke="#94a3b8" stroke-width="9"/>
+          </g>
+          ${snap ? `
+            <g transform="translate(540, 1175)">
+              <line x1="-28" y1="-64" x2="28" y2="-122" stroke="#facc15" stroke-width="9"/>
+              <line x1="36" y1="-48" x2="86" y2="-84" stroke="#f87171" stroke-width="9"/>
+              <line x1="-46" y1="24" x2="-92" y2="62" stroke="#facc15" stroke-width="9"/>
+              <rect x="-195" y="-265" width="390" height="92" rx="26" fill="#7f1d1d" stroke="#f87171" stroke-width="5"/>
+              <text x="0" y="-204" text-anchor="middle" fill="#fef08a" font-size="44" font-weight="900">कपलर तुटला!</text>
+            </g>
+            <text x="690" y="1450" text-anchor="middle" fill="#f87171" font-size="46" font-weight="900">मागचे डबे घसरतात →</text>
+          ` : `
+            <g transform="translate(540, 920)">
+              <rect x="-145" y="-40" width="290" height="78" rx="22" fill="#0f172a" stroke="#facc15" stroke-width="4"/>
+              <text x="0" y="14" text-anchor="middle" fill="#facc15" font-size="36" font-weight="900">कपलर (जोडणी)</text>
+              <line x1="0" y1="38" x2="0" y2="210" stroke="#facc15" stroke-width="5" stroke-dasharray="12 10"/>
+            </g>
+          `}
+        `;
+      }
+
+      if (sceneId === 5) {
+        const pulse = Math.sin(t * 7) * 18;
+        return `
+          <rect width="1080" height="1920" fill="#0a1528"/>
+          <path d="M 0,1410 Q 540,930 1080,780 L 1080,1920 L 0,1920 Z" fill="#14532d" opacity="0.48"/>
+          <line x1="40" y1="1305" x2="1040" y2="825" stroke="#e2e8f0" stroke-width="14"/>
+          <g transform="translate(154, 1245) rotate(-26)">
+            <rect x="0" y="-78" width="156" height="72" rx="12" fill="#f59e0b" stroke="#fde047" stroke-width="4"/>
+            <rect x="168" y="-78" width="156" height="72" rx="12" fill="#f59e0b" stroke="#fde047" stroke-width="4"/>
+            <rect x="342" y="-72" width="132" height="66" rx="10" fill="#b91c1c"/>
+            <rect x="486" y="-72" width="132" height="66" rx="10" fill="#b91c1c"/>
+            <rect x="630" y="-72" width="132" height="66" rx="10" fill="#b91c1c"/>
+            <rect x="780" y="-78" width="162" height="72" rx="12" fill="#38bdf8" stroke="#e0f2fe" stroke-width="4"/>
+            <g transform="translate(${-78 + pulse}, -42)">
+              <line x1="-66" y1="0" x2="42" y2="0" stroke="#facc15" stroke-width="18" stroke-linecap="round"/>
+              <polygon points="30,-26 72,0 30,26" fill="#facc15"/>
+            </g>
+            <g transform="translate(${978 + pulse}, -42)">
+              <line x1="-30" y1="0" x2="78" y2="0" stroke="#38bdf8" stroke-width="18" stroke-linecap="round"/>
+              <polygon points="66,-26 108,0 66,26" fill="#38bdf8"/>
+            </g>
+          </g>
+          <g transform="translate(72, 1340)">
+            <rect width="450" height="175" rx="30" fill="rgba(245,158,11,0.16)" stroke="#facc15" stroke-width="4"/>
+            <text x="225" y="72" text-anchor="middle" fill="#facc15" font-size="40" font-weight="900">मागची बँकर इंजिनं</text>
+            <text x="225" y="128" text-anchor="middle" fill="#fef3c7" font-size="34" font-weight="700">सुरक्षितपणे ढकलतात</text>
+
+            <rect x="486" width="450" height="175" rx="30" fill="rgba(56,189,248,0.16)" stroke="#38bdf8" stroke-width="4"/>
+            <text x="711" y="72" text-anchor="middle" fill="#38bdf8" font-size="40" font-weight="900">पुढचं मुख्य इंजिन</text>
+            <text x="711" y="128" text-anchor="middle" fill="#e0f2fe" font-size="34" font-weight="700">कमी ताणात ओढतं</text>
+          </g>
+        `;
+      }
+
+      // Scene 6: Vande Bharat
+      const slideX = -20 + Math.sin(p * Math.PI) * 90;
+      let vb = '';
+      for (let i = 0; i < 4; i++) {
+        const cx = 108 + i * 222;
+        const blink = 0.45 + 0.55 * Math.abs(Math.sin(t * 6 + i));
+        vb += `
+          <rect x="${i * 222}" y="-84" width="204" height="84" rx="${i === 3 ? 34 : 12}" fill="#f8fafc" stroke="#38bdf8" stroke-width="4"/>
+          <rect x="${i * 222 + 18}" y="-60" width="168" height="24" rx="6" fill="#0f172a"/>
+          <rect x="${i * 222}" y="-21" width="204" height="9" fill="#2563eb"/>
+          <circle cx="${cx}" cy="18" r="28" fill="#4ade80" opacity="${blink}"/>
+          <text x="${cx}" y="30" text-anchor="middle" fill="#052e16" font-size="32" font-weight="900">⚡</text>
+        `;
+      }
+      return `
+        <rect width="1080" height="1920" fill="#071a18"/>
+        <path d="M 0,1380 L 1080,885 L 1080,1920 L 0,1920 Z" fill="#0f2f2b"/>
+        <rect x="195" y="1284" width="54" height="660" fill="#134e4a"/>
+        <rect x="465" y="1164" width="54" height="780" fill="#134e4a"/>
+        <rect x="735" y="1038" width="54" height="900" fill="#134e4a"/>
+        <line x1="0" y1="1365" x2="1080" y2="870" stroke="#94a3b8" stroke-width="14"/>
+        <g transform="translate(${slideX + 90}, 1305) rotate(-24.5)">${vb}</g>
+        <g transform="translate(540, 1410)">
+          <rect x="-430" y="-70" width="860" height="156" rx="38" fill="rgba(74,222,128,0.14)" stroke="#4ade80" stroke-width="5"/>
+          <text x="0" y="-8" text-anchor="middle" fill="#4ade80" font-size="44" font-weight="900">Distributed Power सिस्टीम</text>
+          <text x="0" y="48" text-anchor="middle" fill="#dcfce7" font-size="34" font-weight="700">प्रत्येक डब्याखाली मोटर → बँकर इंजिनची गरज नाही!</text>
+        </g>
+      `;
+    }
+
+    window.renderAtTime = function(tSec) {
+      let idx = 0;
+      let sc = MANIFEST.scenes[0];
+      for (let i = 0; i < MANIFEST.scenes.length; i++) {
+        const s = MANIFEST.scenes[i];
+        if (tSec >= s.start && (tSec < s.end || i === MANIFEST.scenes.length - 1)) {
+          idx = i;
+          sc = s;
+          break;
+        }
+      }
+      const p = clamp01((tSec - sc.start) / sc.duration);
+
+      // Bars
+      MANIFEST.scenes.forEach((s, i) => {
+        const el = document.getElementById(`bar-${i}`);
+        if (tSec >= s.end) el.style.width = '100%';
+        else if (tSec <= s.start) el.style.width = '0%';
+        else el.style.width = `${((tSec - s.start) / s.duration) * 100}%`;
+      });
+
+      // Heading entrance
+      const hIn = easeOutCubic(p * 5);
+      headingEl.style.transform = `translateY(${(1 - hIn) * -32}px)`;
+      headingEl.style.opacity = hIn;
+      kickerEl.textContent = sc.kicker;
+      headlineEl.textContent = sc.headline;
+      headlineEl.style.color = sc.accent || '#facc15';
+
+      // SVG Scene
+      bgSvg.innerHTML = drawSceneSVG(sc.id, p, tSec);
+
+      // Windowed subtitles (max 9 words at a time so it stays clean)
+      const words = sc.words || [];
+      let activeIdx = -1;
+      for (let i = 0; i < words.length; i++) {
+        if (tSec >= words[i].start) activeIdx = i;
+      }
+      const chunkSize = 8;
+      const chunkStart = activeIdx < 0 ? 0 : Math.floor(activeIdx / chunkSize) * chunkSize;
+      const slice = words.slice(chunkStart, chunkStart + chunkSize);
+      subtitlePill.innerHTML = slice.map((w, localI) => {
+        const gi = chunkStart + localI;
+        const cls = gi === activeIdx ? 'active' : (gi < activeIdx ? 'done' : '');
+        return `<span class="w ${cls}">${w.word}</span>`;
+      }).join(' ');
+    };
+
+    window.renderAtTime(0);
+  </script>
+</body>
+</html>

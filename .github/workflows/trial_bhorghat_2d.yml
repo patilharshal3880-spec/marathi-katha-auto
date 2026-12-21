@@ -1,0 +1,76 @@
+name: "Trial - 2D HyperFrames Bhorghat Short (Unlisted)"
+
+on:
+  workflow_dispatch:
+    inputs:
+      voice:
+        description: "Marathi Edge-TTS Voice"
+        required: false
+        default: "mr-IN-ManoharNeural"
+        type: choice
+        options:
+          - "mr-IN-ManoharNeural"
+          - "mr-IN-AarohiNeural"
+      upload_unlisted:
+        description: "Upload to YouTube strictly as UNLISTED?"
+        required: false
+        default: false
+        type: boolean
+
+jobs:
+  render-bhorghat-trial:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Setup Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install FFmpeg and Devanagari fonts
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y ffmpeg fonts-noto-core fonts-noto-ui-core
+          fc-cache -fv
+
+      - name: Install Python dependencies (Free TTS + Whisper + YouTube API)
+        run: |
+          python -m pip install --upgrade pip
+          pip install edge-tts faster-whisper google-api-python-client google-auth-httplib2 google-auth-oauthlib
+
+      - name: Install HyperFrames & Playwright Chromium
+        run: |
+          npm install -g playwright || true
+          npx playwright install chromium
+          npx playwright install-deps chromium || true
+
+      - name: Generate Audio, Sync Timings & Render 1080x1920 2D MP4
+        env:
+          TRIAL_VOICE: ${{ github.event.inputs.voice || 'mr-IN-ManoharNeural' }}
+        run: |
+          python trial_hyperframes/render_trial.py
+
+      - name: Upload Trial MP4 Artifact (Downloadable)
+        uses: actions/upload-artifact@v4
+        with:
+          name: bhorghat-2d-trial-short
+          path: trial_hyperframes/out/bhorghat_trial_1080x1920.mp4
+          retention-days: 14
+
+      - name: Optional Upload to YouTube (Strictly UNLISTED)
+        if: ${{ github.event.inputs.upload_unlisted == true }}
+        env:
+          YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
+          YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
+          YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
+        run: |
+          python trial_hyperframes/upload_unlisted.py
